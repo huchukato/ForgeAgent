@@ -83,6 +83,7 @@ const send = (e: ChatEvent) => win?.webContents.send("chat:event", e);
 
 const devin = new DevinBackend(send);
 const openai = new OpenAIBackend(send);
+void getShellEnv().then((env) => { devin.shellEnv = env; openai.shellEnv = env; });
 let busy = false;
 
 const backendFor = (id: BackendId) => id === "devin" ? "devin" : "openai";
@@ -174,14 +175,15 @@ ipcMain.handle("endpoints:fetchModels", async (_e, args: { baseURL: string; apiK
   try {
     const res = await net.fetch(`${args.baseURL.replace(/\/$/, "")}/models`, {
       headers: { Authorization: `Bearer ${args.apiKey}`, Accept: "application/json" },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(180000),
     });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const body = await res.json() as { data?: { id?: unknown }[] };
     const models = (body.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === "string");
     return { ok: true, models };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    const msg = (e as Error).message;
+    return { ok: false, error: /abort|timeout/i.test(msg) ? "timeout — l'endpoint potrebbe essere in cold start, riprova" : msg };
   }
 });
 
@@ -286,6 +288,7 @@ const parseDevinModels = async (): Promise<Record<string, ModelCost>> => {
 };
 
 ipcMain.handle("devin:config", async () => {
+  devin.shellEnv = await getShellEnv();
   if (!devin.hasSession()) await devin.ensure(os.homedir());
   const cfg = devin.config();
   if (cfg?.model) {
