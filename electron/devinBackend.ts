@@ -45,6 +45,10 @@ export class DevinBackend {
     this.dispose();
     const acp = (await import("@zed-industries/agent-client-protocol")) as unknown as Acp;
     this.proc = spawn("devin", ["acp"], { cwd, stdio: ["pipe", "pipe", "inherit"] });
+    const spawnErr = new Promise<never>((_, rej) => this.proc!.once("error", (e: NodeJS.ErrnoException) =>
+      rej(new Error(e.code === "ENOENT"
+        ? "Devin CLI non trovato sul PATH — installalo (brew install --cask devin-cli) e fai `devin auth login`, oppure usa un endpoint."
+        : `devin: ${e.message}`))));
     const input = Writable.toWeb(this.proc.stdin!) as WritableStream<Uint8Array>;
     const output = Readable.toWeb(this.proc.stdout!) as ReadableStream<Uint8Array>;
     this.stdinWriter = input.getWriter();
@@ -89,7 +93,7 @@ export class DevinBackend {
       sessionUpdate: async (p: { update: Update }) => this.onUpdate(p.update),
       requestPermission: async (p: PermReq) => this.askPermission(p),
     }), acp.ndJsonStream(sdkIn, sdkOut));
-    const init = await this.conn.initialize({ protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: {} });
+    const init = await Promise.race([this.conn.initialize({ protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: {} }), spawnErr]);
     const methodId = init.authMethods?.[0]?.id;
     if (methodId) await this.conn.authenticate({ methodId });
   }

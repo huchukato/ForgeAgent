@@ -50,7 +50,14 @@ Grab the latest build from [Releases](https://github.com/huchukato/ForgeAgent/re
 
 ## ⚡ Requirements
 
-- **Devin backend**: [Devin CLI](https://devin.ai) installed and authenticated (`devin acp` on PATH).
+- **Devin backend**: the [Devin CLI](https://devin.ai) installed and signed in **on the machine running ForgeAgent**:
+
+  ```bash
+  brew install --cask devin-cli   # macOS
+  devin auth login                # sign in with your own Devin account
+  ```
+
+  ForgeAgent just spawns `devin acp` — it uses whatever account the local CLI is signed into. Nothing is bundled: each user brings their own Devin auth (or skips Devin entirely and only uses endpoints).
 - **Endpoints**: any server exposing OpenAI-compatible `chat/completions` (+ `/v1/models` for the fetch button) — e.g. a [Runpod serverless](https://runpod.io) endpoint or a local vLLM/Ollama.
 - **Web search** (optional): a [Brave Search API](https://brave.com/search/api/) key, or pick Wikipedia / hidden-window engines in Settings.
 
