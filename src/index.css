@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-amber-50: #FBF5E6;
+  --color-amber-100: #F6E8C2;
+  --color-amber-200: #F0D894;
+  --color-amber-300: #EBC772;
+  --color-amber-400: #E9BC5C;
+  --color-amber-500: #E6B450;
+  --color-amber-600: #C99A3F;
+  --color-amber-700: #A07A30;
+  --color-amber-800: #75582A;
+  --color-amber-900: #4D3B1C;
+  --color-amber-950: #261E0D;
+  --color-danger-50: #FBEAEA;
+  --color-danger-100: #F6CFCF;
+  --color-danger-200: #F0AEAE;
+  --color-danger-300: #E88A8A;
+  --color-danger-400: #E06B6B;
+  --color-danger-500: #D95757;
+  --color-danger-600: #B84646;
+  --color-danger-700: #923838;
+  --color-danger-800: #6C2A2A;
+  --color-danger-900: #461B1B;
+  --color-danger-950: #220D0D;
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-selection: var(--selection);
+  --color-bubble: var(--bubble);
+  --color-bubble-line: var(--bubble-line);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+:root {
+  --bg: #fcfcfc;
+  --panel: #f8f9fa;
+  --surface: #fafafa;
+  --line: rgb(2 26 60 / 0.09);
+  --ink: rgb(2 10 18 / 0.64);
+  --muted: rgb(2 26 60 / 0.48);
+  --selection: rgb(107 125 143 / 0.14);
+  --dot: rgb(2 26 60 / 0.035);
+  --bubble: #e9edf1;
+  --bubble-line: rgb(2 26 60 / 0.12);
+  color-scheme: light;
+}
+
+:root.dark {
+  --bg: #22282d;
+  --panel: #1b2026;
+  --surface: #2a3036;
+  --line: #393f43;
+  --ink: #d1daed;
+  --muted: #838a97;
+  --selection: rgb(89 102 120 / 0.35);
+  --dot: rgb(209 218 237 / 0.03);
+  --bubble: #39414a;
+  --bubble-line: #49525d;
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background:
+    radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 0) 0 0 / 22px 22px,
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: rgb(232 163 61 / 0.35); }
+button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid rgb(232 163 61 / 0.55); outline-offset: 1px; border-radius: 6px; }
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+@keyframes fa-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.fade-up { animation: fa-fade-up 0.28s ease-out both; }
+
+.md { font-size: 14px; line-height: 1.7; }
+.md p { margin: 0.5em 0; }
+.md p:first-child { margin-top: 0; }
+.md p:last-child { margin-bottom: 0; }
+.md ul, .md ol { margin: 0.5em 0; padding-left: 1.4em; }
+.md ul { list-style: disc; }
+.md ol { list-style: decimal; }
+.md li + li { margin-top: 0.25em; }
+.md blockquote { border-left: 3px solid var(--line); padding-left: 0.9em; color: var(--muted); margin: 0.75em 0; }
+.md h1, .md h2, .md h3 { font-weight: 600; margin: 1em 0 0.4em; }
+.md h1 { font-size: 1.35em; }
+.md h2 { font-size: 1.2em; }
+.md h3 { font-size: 1.08em; }
+.md h4, .md h5, .md h6 { font-weight: 600; margin: 0.9em 0 0.35em; }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+.md img { max-width: 100%; border-radius: 8px; }
+.md .cite {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 1.1em; height: 1.1em; padding: 0 0.2em;
+  border-radius: 9999px; background: var(--line); color: var(--ink);
+  font-size: 0.7em; font-weight: 600; vertical-align: super;
+  margin: 0 0.15em; text-decoration: none;
+}
+.md .cite:hover { background: var(--color-amber-500); color: #1C1A17; }

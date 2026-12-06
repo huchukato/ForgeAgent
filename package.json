@@ -1,0 +1,79 @@
+{
+  "name": "forgeagent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent GUI: Devin CLI (ACP) or your own OpenAI-compatible endpoints, with MCP tools",
+  "author": "huchukato",
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && tsc -p tsconfig.electron.json && cp dist-electron/electron/preload.js dist-electron/electron/preload.cjs",
+    "electron:dev": "cross-env NODE_ENV=development electron dist-electron/electron/main.js",
+    "electron:build": "npm run build && electron-builder"
+  },
+  "dependencies": {
+    "@babel/standalone": "^7.29.16",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/pdf-parse": "^1.1.5",
+    "@types/react-syntax-highlighter": "^15.5.13",
+    "@zed-industries/agent-client-protocol": "^0.4.5",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.51.0",
+    "openai": "^5.0.0",
+    "pdf-parse": "^2.4.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
+    "react-syntax-highlighter": "^16.1.2",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.0.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "cross-env": "^7.0.3",
+    "electron": "^44.5.1",
+    "electron-builder": "^26.15.3",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
+  },
+  "build": {
+    "appId": "com.huchukato.forgeagent",
+    "productName": "ForgeAgent",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg"
+      ],
+      "icon": "img/icon.icns"
+    },
+    "dmg": {
+      "icon": "img/icon.icns"
+    },
+    "win": {
+      "icon": "img/icon.ico",
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "icon": "img/icon.png",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility",
+      "maintainer": "huchukato <noreply@github.com>"
+    }
+  }
+}

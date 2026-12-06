@@ -1,0 +1,35 @@
+import { contextBridge, ipcRenderer } from "electron";
+import type { Attachment, ChatDeleteArg, ChatEvent, ChatOpenArg, Settings } from "../src/shared/types.js";
+
+contextBridge.exposeInMainWorld("forge", {
+  getSettings: () => ipcRenderer.invoke("settings:get"),
+  setSettings: (s: Settings) => ipcRenderer.invoke("settings:set", s),
+  send: (backend: string, text: string, webSearch?: boolean, attachments?: Attachment[], reasoning?: string, cwd?: string, mode?: string) => ipcRenderer.invoke("chat:send", { backend, text, webSearch, attachments, reasoning, cwd, mode }),
+  editMessage: (backend: string, turnIndex: number, text: string, webSearch?: boolean, reasoning?: string, mode?: string, cwd?: string) => ipcRenderer.invoke("chat:edit", { backend, turnIndex, text, webSearch, reasoning, mode, cwd }),
+  regenerate: (backend: string, webSearch?: boolean, reasoning?: string, mode?: string, cwd?: string) => ipcRenderer.invoke("chat:regenerate", { backend, webSearch, reasoning, mode, cwd }),
+  cancel: () => ipcRenderer.invoke("chat:cancel"),
+  devinConfig: () => ipcRenderer.invoke("devin:config"),
+  setDevinModel: (id: string) => ipcRenderer.invoke("devin:setModel", id),
+  setDevinMode: (id: string) => ipcRenderer.invoke("devin:setMode", id),
+  setDevinConfig: (configId: string, value: string) => ipcRenderer.invoke("devin:setConfig", configId, value),
+  savePastedText: (text: string) => ipcRenderer.invoke("paste:save", text),
+  runCode: (bin: string, code: string) => ipcRenderer.invoke("code:run", bin, code),
+  checkUpdates: () => ipcRenderer.invoke("update:check"),
+  pickDir: () => ipcRenderer.invoke("dialog:pickDir"),
+  reset: () => ipcRenderer.invoke("chat:reset"),
+  resolvePermission: (id: string, ok: boolean) => ipcRenderer.invoke("permission:resolve", id, ok),
+  openExternal: (url: string) => ipcRenderer.invoke("external:open", url),
+  setBraveKey: (key: string) => ipcRenderer.invoke("secrets:brave:set", key),
+  hasBraveKey: () => ipcRenderer.invoke("secrets:brave:has"),
+  fetchModels: (baseURL: string, apiKey: string) => ipcRenderer.invoke("endpoints:fetchModels", { baseURL, apiKey }),
+  mcpAdd: (spec: { name: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string }) => ipcRenderer.invoke("mcp:add", spec),
+  mcpRemove: (name: string) => ipcRenderer.invoke("mcp:remove", name),
+  listChats: () => ipcRenderer.invoke("chats:list"),
+  openChat: (arg: ChatOpenArg) => ipcRenderer.invoke("chats:open", arg),
+  deleteChat: (arg: ChatDeleteArg) => ipcRenderer.invoke("chats:delete", arg),
+  onEvent: (cb: (e: ChatEvent) => void) => {
+    const listener = (_: unknown, e: ChatEvent) => cb(e);
+    ipcRenderer.on("chat:event", listener);
+    return () => ipcRenderer.removeListener("chat:event", listener);
+  },
+});
