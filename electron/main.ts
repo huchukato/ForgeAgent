@@ -53,6 +53,29 @@ const deleteSecret = (name: string) => {
   if (name in all) { delete all[name]; fs.writeFileSync(SECRETS_PATH, JSON.stringify(all, null, 2)); }
 };
 
+let shellEnvPromise: Promise<Record<string, string>> | null = null;
+const getShellEnv = (): Promise<Record<string, string>> => {
+  if (!shellEnvPromise) shellEnvPromise = new Promise((res) => {
+    const fallback = () => res({ ...process.env } as Record<string, string>);
+    const p = spawn(process.env.SHELL || "/bin/zsh", ["-lic", "echo __FORGEENV__; env"], { timeout: 6000 });
+    let out = "";
+    p.stdout.on("data", (d) => { out += d; });
+    p.on("error", fallback);
+    p.on("close", (code) => {
+      const body = out.split("__FORGEENV__\n")[1];
+      if (code !== 0 || !body) { fallback(); return; }
+      const env: Record<string, string> = {};
+      for (const line of body.split("\n")) {
+        const i = line.indexOf("=");
+        if (i > 0) env[line.slice(0, i)] = line.slice(i + 1);
+      }
+      if (env.PATH) env.PATH = [...new Set(env.PATH.split(":"))].join(":");
+      res({ ...process.env as Record<string, string>, ...env });
+    });
+  });
+  return shellEnvPromise;
+};
+
 const readMcpServers = () => readMcpConfig().mcpServers ?? {};
 
 let win: InstanceType<typeof BrowserWindow> | null = null;
@@ -134,7 +157,15 @@ ipcMain.handle("update:check", async () => {
   }
 });
 
-ipcMain.handle("settings:get", () => ({ settings: loadSettings(), mcpAvailable: Object.keys(readMcpServers()) }));
+ipcMain.handle("shellenv:get", () => getShellEnv());
+ipcMain.handle("mcp:status", () => openai.mcpStatus());
+ipcMain.handle("mcp:reconnect", async (_e, name: string) => {
+  await openai.reconnect(name);
+  const settings = loadSettings();
+  const { failed } = await openai.reconcile(enabledMcpEntries(settings), openai.lastCwd ?? os.homedir());
+  return { ok: !failed[name], error: failed[name], status: openai.mcpStatus() };
+});
+ipcMain.handle("settings:get", () => ({ settings: loadSettings(), mcpAvailable: Object.keys(readMcpServers()), mcpSpecs: readMcpServers() }));
 ipcMain.handle("settings:set", (_e, s: Settings) => { saveSettings(s); return true; });
 ipcMain.handle("secrets:brave:set", (_e, key: string) => { writeSecret("braveKey", key); return true; });
 ipcMain.handle("secrets:brave:has", () => !!readSecret("braveKey"));
@@ -154,14 +185,15 @@ ipcMain.handle("endpoints:fetchModels", async (_e, args: { baseURL: string; apiK
   }
 });
 
-const runEndpoint = async (backendId: string, fn: (ep: Endpoint, opts: { maxIterations: number; gateDestructive: boolean; webSearch: boolean; braveKey: string | null; searchEngine: string; attachments: Attachment[]; reasoning?: string; mode?: "auto" | "smart" | "plan" | "ask"; cwd?: string }) => Promise<void>, args: { webSearch?: boolean; reasoning?: string; mode?: string; cwd?: string }) => {
+const runEndpoint = async (backendId: string, fn: (ep: Endpoint, opts: { maxIterations: number; gateDestructive: boolean; webSearch: boolean; braveKey: string | null; searchEngine: string; attachments: Attachment[]; reasoning?: string; mode?: "auto" | "smart" | "plan" | "ask"; cwd?: string; agent?: boolean }) => Promise<void>, args: { webSearch?: boolean; reasoning?: string; mode?: string; cwd?: string; agent?: boolean }) => {
   const settings = loadSettings();
   const ep = settings.endpoints.find((e: Endpoint) => e.id === backendId && e.enabled);
   if (!ep) throw new Error(`endpoint ${backendId} not found or disabled`);
   const dir = args.cwd ?? os.homedir();
+  openai.shellEnv = await getShellEnv();
   await openai.reconcile(enabledMcpEntries(settings), dir);
   try {
-    await fn(ep, { maxIterations: settings.maxIterations, gateDestructive: settings.gateDestructive, webSearch: args.webSearch ?? settings.webSearch, braveKey: readSecret("braveKey"), searchEngine: settings.searchEngine, attachments: [], reasoning: args.reasoning, mode: (args.mode ?? (settings.gateDestructive ? "smart" : "auto")) as "auto" | "smart" | "plan" | "ask", cwd: dir });
+    await fn(ep, { maxIterations: settings.maxIterations, gateDestructive: settings.gateDestructive, webSearch: args.webSearch ?? settings.webSearch, braveKey: readSecret("braveKey"), searchEngine: settings.searchEngine, attachments: [], reasoning: args.reasoning, mode: (args.mode ?? (settings.gateDestructive ? "smart" : "auto")) as "auto" | "smart" | "plan" | "ask", cwd: dir, agent: args.agent });
   } finally {
     const messages = openai.getTranscript();
     if (messages.length) {
@@ -176,12 +208,13 @@ const runEndpoint = async (backendId: string, fn: (ep: Endpoint, opts: { maxIter
   }
 };
 
-ipcMain.handle("chat:send", async (_e, args: { backend: BackendId; text: string; cwd?: string; webSearch?: boolean; attachments?: Attachment[]; reasoning?: string; mode?: string }) => {
+ipcMain.handle("chat:send", async (_e, args: { backend: BackendId; text: string; cwd?: string; webSearch?: boolean; attachments?: Attachment[]; reasoning?: string; mode?: string; agent?: boolean }) => {
   if (busy) return { ok: false, error: "busy" };
   busy = true;
   try {
     const cwd = args.cwd ?? os.homedir();
     if (backendFor(args.backend) === "devin") {
+      devin.shellEnv = await getShellEnv();
       await devin.send(args.text, cwd, args.attachments ?? []);
     } else {
       await runEndpoint(args.backend, (ep, opts) => openai.send(args.text, ep, { ...opts, attachments: args.attachments ?? [] }), args);
@@ -195,7 +228,7 @@ ipcMain.handle("chat:send", async (_e, args: { backend: BackendId; text: string;
   }
 });
 
-ipcMain.handle("chat:edit", async (_e, args: { backend: BackendId; turnIndex: number; text: string; webSearch?: boolean; reasoning?: string; mode?: string; cwd?: string }) => {
+ipcMain.handle("chat:edit", async (_e, args: { backend: BackendId; turnIndex: number; text: string; webSearch?: boolean; reasoning?: string; mode?: string; cwd?: string; agent?: boolean }) => {
   if (busy) return { ok: false, error: "busy" };
   busy = true;
   try {
@@ -209,7 +242,7 @@ ipcMain.handle("chat:edit", async (_e, args: { backend: BackendId; turnIndex: nu
   }
 });
 
-ipcMain.handle("chat:regenerate", async (_e, args: { backend: BackendId; webSearch?: boolean; reasoning?: string; mode?: string; cwd?: string }) => {
+ipcMain.handle("chat:regenerate", async (_e, args: { backend: BackendId; webSearch?: boolean; reasoning?: string; mode?: string; cwd?: string; agent?: boolean }) => {
   if (busy) return { ok: false, error: "busy" };
   busy = true;
   try {

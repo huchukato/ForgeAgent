@@ -28,6 +28,7 @@ export default function App() {
   const lang = resolveLang(settings.language);
   const t = makeT(lang);
   const [mcpAvailable, setMcpAvailable] = useState<string[]>([]);
+  const [mcpSpecs, setMcpSpecs] = useState<Record<string, { command?: string; args?: string[]; url?: string }>>({});
   const [backend, setBackend] = useState<string>("devin");
   const [items, setItems] = useState<Item[]>([]);
   const [input, setInput] = useState("");
@@ -69,7 +70,7 @@ export default function App() {
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
 
   useEffect(() => {
-    window.forge.getSettings().then((r) => { setSettings(r.settings); setMcpAvailable(r.mcpAvailable); });
+    window.forge.getSettings().then((r) => { setSettings(r.settings); setMcpAvailable(r.mcpAvailable); setMcpSpecs(r.mcpSpecs); });
     window.forge.hasBraveKey().then(setBraveKeySet);
     window.forge.checkUpdates().then((r) => { if (!r.error && !r.upToDate) setUpdate(r); }).catch(() => {});
     if (backend === "devin") window.forge.devinConfig().then((c) => { setDevinModel(c?.model ?? null); setDevinMode(c?.mode ?? null); setDevinThinking(c?.thinking ?? null); });
@@ -143,7 +144,7 @@ export default function App() {
       setEditTurn(null);
       setItems((p) => [...p.slice(0, index), { kind: "user", text }]);
       setRunning(true);
-      await window.forge.editMessage(backend, turn, text, web && backend !== "devin", reasoning || undefined, mode, cwd || undefined);
+      await window.forge.editMessage(backend, turn, text, web && backend !== "devin", reasoning || undefined, mode, cwd || undefined, chatMode === "agent");
       return;
     }
     setItems((p) => [...p, { kind: "user", text, atts: atts.length ? atts : undefined }]);
@@ -152,7 +153,7 @@ export default function App() {
       return;
     }
     setRunning(true);
-    await window.forge.send(backend, text, web && backend !== "devin", atts, reasoning || undefined, cwd || undefined, mode);
+    await window.forge.send(backend, text, web && backend !== "devin", atts, reasoning || undefined, cwd || undefined, mode, chatMode === "agent");
   };
 
   const copyText = (t: string) => navigator.clipboard.writeText(t);
@@ -168,7 +169,7 @@ export default function App() {
       return p;
     });
     setRunning(true);
-    void window.forge.regenerate(backend, web && backend !== "devin", reasoning || undefined, mode, cwd || undefined);
+    void window.forge.regenerate(backend, web && backend !== "devin", reasoning || undefined, mode, cwd || undefined, chatMode === "agent");
   };
 
   const slashQuery = input.startsWith("/") && !input.slice(1).includes(" ") ? input.slice(1).toLowerCase() : null;
@@ -543,7 +544,7 @@ export default function App() {
 
       {artifact && <Artifacts artifact={artifact} onClose={() => setArtifact(null)} />}
       {historyOpen && <HistoryDrawer endpoints={endpoints.map((e) => ({ id: e.id, name: e.name || "Untitled" }))} onOpen={openChat} onClose={() => setHistoryOpen(false)} />}
-      {showSettings && <SettingsPanel settings={settings} mcpAvailable={mcpAvailable} braveKeySet={braveKeySet} onSave={saveSettings} onMcpAdded={setMcpAvailable} onClose={() => setShowSettings(false)} />}
+      {showSettings && <SettingsPanel settings={settings} mcpAvailable={mcpAvailable} mcpSpecs={mcpSpecs} braveKeySet={braveKeySet} onSave={saveSettings} onMcpAdded={(names) => { setMcpAvailable(names); window.forge.getSettings().then((r) => setMcpSpecs(r.mcpSpecs)); }} onClose={() => setShowSettings(false)} />}
     </div>
     </LangContext.Provider>
   );

@@ -38,13 +38,14 @@ export class DevinBackend {
 
   constructor(private emit: (e: ChatEvent) => void) {}
 
+  shellEnv: Record<string, string> | null = null;
   hasSession() { return !!this.sessionId; }
 
   private async connect(cwd: string) {
     if (this.conn) return;
     this.dispose();
     const acp = (await import("@zed-industries/agent-client-protocol")) as unknown as Acp;
-    this.proc = spawn("devin", ["acp"], { cwd, stdio: ["pipe", "pipe", "inherit"] });
+    this.proc = spawn("devin", ["acp"], { cwd, stdio: ["pipe", "pipe", "inherit"], env: this.shellEnv ?? process.env });
     const spawnErr = new Promise<never>((_, rej) => this.proc!.once("error", (e: NodeJS.ErrnoException) =>
       rej(new Error(e.code === "ENOENT"
         ? "Devin CLI non trovato sul PATH — installalo (brew install --cask devin-cli) e fai `devin auth login`, oppure usa un endpoint."

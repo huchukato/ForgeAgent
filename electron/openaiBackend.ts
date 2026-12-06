@@ -1,4 +1,7 @@
 import OpenAI from "openai";
+import os from "os";
+import path from "path";
+import { spawn } from "child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -13,10 +16,41 @@ const WEB_FETCH_NAME = "web__fetch";
 const WEB_FETCH: OpenAI.Chat.Completions.ChatCompletionTool = { type: "function", function: { name: WEB_FETCH_NAME, description: "Fetch a web page and return its readable text content. Use when the user shares a URL or you need to read a specific page.", parameters: { type: "object", properties: { url: { type: "string", description: "Full URL to fetch" } }, required: ["url"] } } };
 const INSTALL_TOOL_NAME = "forge_install_mcp";
 const INSTALL_TOOL: OpenAI.Chat.Completions.ChatCompletionTool = { type: "function", function: { name: INSTALL_TOOL_NAME, description: "Install a new MCP server. Takes name, and either command+args (+optional env) for stdio servers, or url for remote HTTP servers. The server is enabled and connected immediately.", parameters: { type: "object", properties: { name: { type: "string" }, command: { type: "string" }, args: { type: "array", items: { type: "string" } }, env: { type: "object" }, url: { type: "string" } }, required: ["name"] } } };
+const SHELL_TOOL_NAME = "shell";
+const SHELL_TOOL: OpenAI.Chat.Completions.ChatCompletionTool = { type: "function", function: { name: SHELL_TOOL_NAME, description: "Run a shell command in the working directory. Returns exit code, stdout and stderr. Use for file operations, builds, tests, package installs (npx/npm/pip).", parameters: { type: "object", properties: { command: { type: "string" }, timeoutSeconds: { type: "number", description: "Max wait seconds, default 60, max 300" } }, required: ["command"] } } };
+const SAFE_CMDS = new Set("ls cat grep rg find fd head tail wc pwd echo printf which file stat du df env printenv sort uniq cut tr jq date uname basename dirname realpath sed awk".split(" "));
+const SAFE_GIT = new Set("status log diff show branch remote rev-parse ls-files blame describe shortlog".split(" "));
+const isSafeShellCommand = (command: string): boolean => {
+  if (/[<>]|`|\$\(/.test(command)) return false;
+  for (const seg of command.split(/\|\||&&|[|;]/)) {
+    const toks = seg.trim().split(/\s+/).filter(Boolean);
+    while (toks.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(toks[0])) toks.shift();
+    if (!toks.length) return false;
+    const cmd = path.basename(toks[0]);
+    if (cmd === "git") { if (!SAFE_GIT.has(toks[1] ?? "")) return false; }
+    else if (cmd === "sed" || cmd === "awk") { if (toks.some((tok) => tok.startsWith("-i"))) return false; }
+    else if (!SAFE_CMDS.has(cmd)) return false;
+  }
+  return true;
+};
+const runShell = (command: string, cwd: string, timeoutMs: number, env?: Record<string, string>): Promise<string> => new Promise((res) => {
+  const p = spawn("sh", ["-c", command], { cwd, env: env ?? process.env });
+  let out = "", err = "", done = false;
+  const finish = (code: number | null) => {
+    if (done) return; done = true;
+    const body = (out + (err ? `\nstderr:\n${err}` : "")).slice(-20000);
+    res(`exit ${code ?? "timeout"}\n${body}`.trimEnd());
+  };
+  const timer = setTimeout(() => { p.kill("SIGKILL"); finish(null); }, timeoutMs);
+  p.stdout.on("data", (d) => { out += d; });
+  p.stderr.on("data", (d) => { err += d; });
+  p.on("error", (e) => { clearTimeout(timer); res(`error: ${e.message}`); });
+  p.on("close", (code) => { clearTimeout(timer); finish(code); });
+});
 
 type McpEntry = { name: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string };
 export type McpInstallSpec = { name?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string };
-type SendOpts = { maxIterations: number; gateDestructive: boolean; webSearch: boolean; braveKey: string | null; searchEngine: string; attachments: Attachment[]; reasoning?: string; mode?: "auto" | "smart" | "plan" | "ask"; cwd?: string };
+type SendOpts = { maxIterations: number; gateDestructive: boolean; webSearch: boolean; braveKey: string | null; searchEngine: string; attachments: Attachment[]; reasoning?: string; mode?: "auto" | "smart" | "plan" | "ask"; cwd?: string; agent?: boolean };
 
 export class OpenAIBackend {
   private clients = new Map<string, Client>();
@@ -28,8 +62,10 @@ export class OpenAIBackend {
   private engine = "google";
   private activeChatId: string | null = null;
   private abort: AbortController | null = null;
+  private mcpFailed: Record<string, string> = {};
   private clientCwd = new Map<string, string | undefined>();
   onInstallMcp: ((spec: McpInstallSpec) => Promise<{ ok: boolean; name?: string; toolCount?: number; error?: string }>) | null = null;
+  shellEnv: Record<string, string> | null = null;
 
   constructor(private emit: (e: ChatEvent) => void) {}
 
@@ -47,11 +83,20 @@ export class OpenAIBackend {
     for (const s of servers) {
       if (this.clients.has(s.name)) continue;
       try {
-        const client = new Client({ name: "forgeagent", version: "0.1.0" });
-        const transport = s.url
-          ? new StreamableHTTPClientTransport(new URL(s.url))
-          : new StdioClientTransport({ command: s.command!, args: s.args, env: { ...process.env, ...s.env } as Record<string, string>, cwd });
-        await client.connect(transport);
+        let client = new Client({ name: "forgeagent", version: "0.1.0" });
+        const stdio = (command: string, args?: string[]) =>
+          new StdioClientTransport({ command, args, env: { ...(this.shellEnv ?? process.env), ...s.env } as Record<string, string>, cwd });
+        if (s.url) {
+          try {
+            await this.connectTimeout(client, new StreamableHTTPClientTransport(new URL(s.url)), 12000);
+          } catch {
+            await client.close().catch(() => {});
+            client = new Client({ name: "forgeagent", version: "0.1.0" });
+            await this.connectTimeout(client, stdio("npx", ["-y", "mcp-remote", s.url]), 180000);
+          }
+        } else {
+          await this.connectTimeout(client, stdio(s.command!, s.args), 60000);
+        }
         const { tools } = await client.listTools();
         this.clients.set(s.name, client);
         this.clientCwd.set(s.name, cwd);
@@ -68,7 +113,40 @@ export class OpenAIBackend {
         console.warn(`mcp ${s.name}: ${failed[s.name]}`);
       }
     }
+    this.mcpFailed = failed;
+    this.lastCwd = cwd;
     return { failed };
+  }
+
+  lastCwd: string | undefined;
+
+  private connectTimeout(client: Client, transport: StdioClientTransport | StreamableHTTPClientTransport, ms: number) {
+    return new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`connection timeout (${Math.round(ms / 1000)}s)`)), ms);
+      client.connect(transport).then(
+        () => { clearTimeout(t); resolve(); },
+        (e: Error) => { clearTimeout(t); reject(e); },
+      );
+    });
+  }
+
+  async reconnect(name: string) {
+    const client = this.clients.get(name);
+    if (client) {
+      this.clients.delete(name);
+      this.clientCwd.delete(name);
+      await client.close().catch(() => {});
+      for (const [k, c] of this.toolOwner) if (c === client) this.toolOwner.delete(k);
+      this.tools = this.tools.filter((t) => t.type !== "function" || this.toolOwner.has(t.function.name));
+    }
+    delete this.mcpFailed[name];
+  }
+
+  mcpStatus() {
+    const out: Record<string, { tools?: number; error?: string }> = {};
+    for (const name of this.clients.keys()) out[name] = { tools: this.toolsOf(name) };
+    for (const [name, error] of Object.entries(this.mcpFailed)) out[name] = { error };
+    return out;
   }
 
   toolsOf(name: string) {
@@ -82,9 +160,10 @@ export class OpenAIBackend {
     this.pending.delete(id);
   }
 
-  private needsGate(name: string, gate: boolean, mode?: string) {
+  private needsGate(name: string, gate: boolean, mode?: string, args?: Record<string, unknown>) {
     if (mode === "ask") return true;
     if (mode === "auto") return false;
+    if (name === SHELL_TOOL_NAME) return gate && !isSafeShellCommand(String(args?.command ?? ""));
     return gate && !/(^|__)(get|list|read|search|describe|show|info|status|find)/i.test(name);
   }
 
@@ -153,7 +232,7 @@ export class OpenAIBackend {
     const openai = new OpenAI({ baseURL: ep.baseURL, apiKey: ep.apiKey });
     for (let i = 0; i < opts.maxIterations; i++) {
       if (this.abort.signal.aborted) break;
-      const tools = opts.mode === "plan" ? [] : [...this.tools, INSTALL_TOOL, ...(opts.webSearch ? [WEB_TOOL, WEB_FETCH] : [])];
+      const tools = opts.mode === "plan" ? [] : [...this.tools, INSTALL_TOOL, ...(opts.agent ? [SHELL_TOOL] : []), ...(opts.webSearch ? [WEB_TOOL, WEB_FETCH] : [])];
       const sys: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
       const sysText = [ep.systemPrompt, opts.cwd ? `Working directory: ${opts.cwd}` : ""].filter(Boolean).join("\n\n");
       if (sysText) sys.push({ role: "system", content: sysText });
@@ -241,6 +320,15 @@ export class OpenAIBackend {
         else if (c.name === WEB_FETCH_NAME) {
           this.emit({ type: "tool", id: c.id, name: c.name, status: "running", args: safeJson(c.args) });
           result = await webFetch(String((safeJson(c.args) as { url?: string }).url ?? "")).then((t) => t, (e: Error) => `error: ${e.message}`);
+        }
+        else if (c.name === SHELL_TOOL_NAME) {
+          const shellArgs = safeJson(c.args) as { command?: string; timeoutSeconds?: number };
+          if (this.needsGate(c.name, opts.gateDestructive, opts.mode, shellArgs) && !(await this.askPermission(c))) result = "denied by user";
+          else {
+            this.emit({ type: "tool", id: c.id, name: c.name, status: "running", args: shellArgs });
+            const timeout = Math.min(Math.max(Number(shellArgs.timeoutSeconds) || 60, 1), 300) * 1000;
+            result = await runShell(String(shellArgs.command ?? ""), opts.cwd ?? os.homedir(), timeout, this.shellEnv ?? undefined);
+          }
         }
         else if (c.name === INSTALL_TOOL_NAME) {
           if (this.needsGate(c.name, opts.gateDestructive, opts.mode) && !(await this.askPermission(c))) result = "denied by user";

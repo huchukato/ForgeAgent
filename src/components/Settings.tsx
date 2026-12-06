@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Globe, Plug, ScrollText, SlidersHorizontal, Boxes, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Globe, Plug, ScrollText, SlidersHorizontal, Boxes, SquareTerminal, RotateCw, X } from "lucide-react";
 import { useT } from "../i18n";
 import type { Endpoint, Prompt, Settings as S } from "../shared/types";
+import { MCP_CATALOG, type McpCatalogEntry } from "../shared/mcpCatalog";
 
 const blank = (): Endpoint => ({ id: crypto.randomUUID(), name: "", baseURL: "", apiKey: "", model: "", enabled: true });
 const input = "w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-amber-500";
@@ -21,9 +22,16 @@ const CATS: { id: Cat; it: string; en: string; icon: React.ReactNode }[] = [
   { id: "search", it: "Ricerca", en: "Search", icon: <Globe size={15} /> },
 ];
 
-export function Settings({ settings, mcpAvailable, braveKeySet, onSave, onMcpAdded, onClose }: {
+const Switch = ({ checked, onChange }: { checked: boolean; onChange: () => void }) => (
+  <button onClick={onChange} className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? "bg-amber-500" : "bg-line"}`}>
+    <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-4" : ""}`} />
+  </button>
+);
+
+export function Settings({ settings, mcpAvailable, mcpSpecs, braveKeySet, onSave, onMcpAdded, onClose }: {
   settings: S;
   mcpAvailable: string[];
+  mcpSpecs: Record<string, { command?: string; args?: string[]; url?: string }>;
   braveKeySet: boolean;
   onSave: (s: S, braveKey: string) => void;
   onMcpAdded: (names: string[]) => void;
@@ -35,6 +43,9 @@ export function Settings({ settings, mcpAvailable, braveKeySet, onSave, onMcpAdd
   const [cat, setCat] = useState<Cat>("general");
   const [modelFetch, setModelFetch] = useState<Record<string, { loading?: boolean; models?: string[]; error?: string }>>({});
   const [addMode, setAddMode] = useState<"cmd" | "url" | "json">("cmd");
+  const [catFilter, setCatFilter] = useState("");
+  const [catBusy, setCatBusy] = useState("");
+  const [mcpBusy, setMcpBusy] = useState("");
   const [addName, setAddName] = useState("");
   const [addCmd, setAddCmd] = useState("");
   const [addUrl, setAddUrl] = useState("");
@@ -42,6 +53,11 @@ export function Settings({ settings, mcpAvailable, braveKeySet, onSave, onMcpAdd
   const [addJson, setAddJson] = useState("");
   const [addMsg, setAddMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [addBusy, setAddBusy] = useState(false);
+  const [envShown, setEnvShown] = useState(false);
+  const [shellEnv, setShellEnv] = useState<Record<string, string> | null>(null);
+  const [mcpStatus, setMcpStatus] = useState<Record<string, { tools?: number; error?: string }>>({});
+
+  useEffect(() => { window.forge.mcpStatus().then(setMcpStatus).catch(() => {}); }, [mcpAvailable]);
 
   const setEp = (i: number, patch: Partial<Endpoint>) =>
     setS({ ...s, endpoints: s.endpoints.map((e, j) => (j === i ? { ...e, ...patch } : e)) });
@@ -73,6 +89,11 @@ export function Settings({ settings, mcpAvailable, braveKeySet, onSave, onMcpAdd
         </label>
         <label className="flex items-center gap-2 pb-2"><input type="checkbox" className="accent-amber-500" checked={s.gateDestructive} onChange={(e) => setS({ ...s, gateDestructive: e.target.checked })} /> {t("Chiedi prima dei tool di scrittura", "Ask before write tools")}</label>
       </div>
+      <H>Shell Env</H>
+      <p className="mb-2 text-xs text-muted">{t("Variabili d'ambiente della tua shell di login, usate per MCP, comandi dell'agente e Devin.", "Environment variables from your login shell, used for MCP, agent commands and Devin.")}</p>
+      {!envShown
+        ? <button className="rounded-lg border border-line px-3 py-1.5 text-xs hover:border-amber-500" onClick={() => { setEnvShown(true); window.forge.getShellEnv().then(setShellEnv); }}>{t("Mostra", "Reveal")}</button>
+        : <pre className="max-h-48 overflow-auto rounded-lg border border-line bg-bg p-2 font-mono text-[10px] text-muted">{Object.entries(shellEnv ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join("\n")}</pre>}
     </>
   );
 
@@ -255,32 +276,101 @@ export function Settings({ settings, mcpAvailable, braveKeySet, onSave, onMcpAdd
     } else setAddMsg({ ok: false, text: r.error });
   };
 
+  const installCatalog = async (c: McpCatalogEntry) => {
+    if (c.env) {
+      setAddName(c.name);
+      if (c.url) { setAddUrl(c.url); setAddMode("url"); }
+      else { setAddCmd([c.command, ...(c.args ?? [])].join(" ")); setAddMode("cmd"); }
+      setAddEnv(Object.entries(c.env).map(([k, v]) => `${k}=${v}`).join("\n"));
+      setAddMsg({ ok: true, text: t("compila le chiavi env sotto e premi Aggiungi", "fill the env keys below and press Add") });
+      return;
+    }
+    setCatBusy(c.name);
+    const r = await window.forge.mcpAdd({ name: c.name, command: c.command, args: c.args, url: c.url });
+    setCatBusy("");
+    if (r.ok) { onMcpAdded(r.mcpAvailable); setS((p) => ({ ...p, mcpServers: [...new Set([...p.mcpServers, c.name])] })); }
+    else setAddMsg({ ok: false, text: r.error });
+  };
+
   const mcp = (
     <>
-      <div className="flex flex-wrap gap-x-4 gap-y-2">
+      <div className="flex w-full flex-col gap-2">
         {mcpAvailable.length === 0 && <span className="text-muted">{t("nessuno trovato", "none found")}</span>}
-        {mcpAvailable.map((n) => (
-          <span key={n} className="group flex items-center gap-2">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="accent-amber-500" checked={s.mcpServers.includes(n)} onChange={() => toggleMcp(n)} /> {n}
-            </label>
-            <button
-              className="rounded p-0.5 text-muted opacity-0 transition hover:text-danger-400 group-hover:opacity-100"
-              title={t("Rimuovi server", "Remove server")}
-              onClick={() => {
-                if (!confirm(t(`Rimuovere "${n}" dalla config MCP? Sparirà anche da Devin.`, `Remove "${n}" from the MCP config? It will also disappear from Devin.`))) return;
-                void window.forge.mcpRemove(n).then((r) => {
-                  if (r.ok) { onMcpAdded(r.mcpAvailable); setS((p) => ({ ...p, mcpServers: p.mcpServers.filter((x) => x !== n) })); }
-                });
-              }}
-            >
-              <X size={13} />
-            </button>
-          </span>
-        ))}
+        {mcpAvailable.map((n) => {
+          const spec = mcpSpecs[n] ?? {};
+          const enabled = s.mcpServers.includes(n);
+          const st = mcpStatus[n];
+          return (
+            <div key={n} className={`flex items-center gap-3 rounded-lg border px-3 py-2 ${enabled ? "border-line bg-surface" : "border-line/50 bg-surface/40 opacity-70"}`}>
+              {spec.url ? <Globe size={15} className="shrink-0 text-muted" /> : <SquareTerminal size={15} className="shrink-0 text-muted" />}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium">{n}</span>
+                  {enabled && st?.error && <span className="rounded bg-danger-500/15 px-1.5 py-0.5 text-[10px] text-danger-400" title={st.error}>{t("errore", "error")}</span>}
+                  {enabled && !st?.error && st?.tools != null && <span className="rounded bg-line/50 px-1.5 py-0.5 text-[10px] text-muted">{st.tools} tools</span>}
+                </div>
+                <div className="truncate font-mono text-[10px] text-muted" title={spec.url ?? [spec.command, ...(spec.args ?? [])].join(" ")}>
+                  {spec.url ?? [spec.command, ...(spec.args ?? [])].join(" ")}
+                </div>
+              </div>
+              <Switch checked={enabled} onChange={() => toggleMcp(n)} />
+              <button
+                className="rounded p-0.5 text-muted transition hover:text-ink disabled:opacity-40"
+                title={t("Riconnetti", "Reconnect")}
+                disabled={mcpBusy === n}
+                onClick={() => {
+                  setMcpBusy(n);
+                  void window.forge.mcpReconnect(n).then((r) => {
+                    if (r.status) setMcpStatus(r.status);
+                    setMcpBusy("");
+                  });
+                }}
+              >
+                <RotateCw size={13} className={mcpBusy === n ? "animate-spin" : ""} />
+              </button>
+              <button
+                className="rounded p-0.5 text-muted transition hover:text-danger-400"
+                title={t("Rimuovi server", "Remove server")}
+                onClick={() => {
+                  if (!confirm(t(`Rimuovere "${n}" dalla config MCP? Sparirà anche da Devin.`, `Remove "${n}" from the MCP config? It will also disappear from Devin.`))) return;
+                  void window.forge.mcpRemove(n).then((r) => {
+                    if (r.ok) { onMcpAdded(r.mcpAvailable); setS((p) => ({ ...p, mcpServers: p.mcpServers.filter((x) => x !== n) })); }
+                  });
+                }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          );
+        })}
       </div>
       <div className="mt-6">
-        <H>{t("Aggiungi server", "Add server")}</H>
+        <H>{t("Catalogo", "Catalog")}</H>
+        <input className={`${input} mb-2`} placeholder={t("Cerca server…", "Search servers…")} value={catFilter} onChange={(e) => setCatFilter(e.target.value)} />
+        <div className="flex max-h-56 flex-col gap-1.5 overflow-y-auto pr-1">
+          {MCP_CATALOG.filter((c) => `${c.name} ${c.descIt} ${c.descEn}`.toLowerCase().includes(catFilter.toLowerCase())).map((c) => {
+            const norm = (s: string) => s.toLowerCase().replace(/[-_\s]/g, "");
+            const installed = mcpAvailable.some((n) => norm(n) === norm(c.name));
+            return (
+              <button key={c.name} disabled={installed || catBusy === c.name} className={`flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition ${installed ? "border-line/50 opacity-50" : "border-line bg-surface hover:border-amber-500"}`}
+                onClick={() => void installCatalog(c)}>
+                {c.url ? <Globe size={14} className="shrink-0 text-muted" /> : <SquareTerminal size={14} className="shrink-0 text-muted" />}
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2 text-xs font-medium">{c.name}
+                    {c.env && <span className="rounded bg-amber-500/15 px-1.5 text-[10px] text-amber-500">env</span>}
+                    {c.noteIt && <span className="rounded bg-line/50 px-1.5 text-[10px] text-muted" title={t(c.noteIt, c.noteEn)}>note</span>}
+                    {installed && <span className="rounded bg-line/50 px-1.5 text-[10px] text-muted">{t("installato", "installed")}</span>}
+                  </span>
+                  <span className="block truncate text-[10px] text-muted">{t(c.descIt, c.descEn)}</span>
+                </span>
+                <span className="shrink-0 text-muted">{catBusy === c.name ? "…" : "+"}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="mt-6">
+        <H>{t("Aggiungi server custom", "Add custom server")}</H>
         <div className="mb-3 flex w-fit gap-1 rounded-lg bg-surface p-1 text-xs">
           {([["cmd", t("Comando", "Command")], ["url", "HTTP URL"], ["json", t("Incolla JSON", "Paste JSON")]] as const).map(([id, label]) => (
             <button key={id} onClick={() => { setAddMode(id); setAddMsg(null); }} className={`rounded-md px-3 py-1.5 ${addMode === id ? "bg-bg font-medium text-ink shadow-sm" : "text-muted"}`}>{label}</button>
@@ -327,7 +417,7 @@ export function Settings({ settings, mcpAvailable, braveKeySet, onSave, onMcpAdd
 
   return (
     <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={onClose}>
-      <div className="flex h-[560px] w-[720px] overflow-hidden rounded-2xl border border-line bg-panel text-sm shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex h-[600px] w-[900px] max-w-[92vw] overflow-hidden rounded-2xl border border-line bg-panel text-sm shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <nav className="flex w-44 shrink-0 flex-col gap-0.5 border-r border-line bg-panel p-2">
           {CATS.map((c) => (
             <button key={c.id} onClick={() => setCat(c.id)} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-left ${cat === c.id ? "bg-selection text-ink" : "text-muted hover:bg-selection/60"}`}>

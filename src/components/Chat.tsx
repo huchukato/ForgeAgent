@@ -76,6 +76,7 @@ export function ThinkBlock({ text }: { text: string }) {
 const toolName = (n: string, t: ReturnType<typeof makeT>) => {
   if (n === "web__search") return t("Ricerca web", "Web search");
   if (n === "web__fetch") return t("Lettura pagina", "Fetch page");
+  if (n === "shell") return t("Terminale", "Shell");
   const parts = n.split("__");
   return parts.length === 2 ? `${parts[0]} · ${parts[1]}` : n;
 };
