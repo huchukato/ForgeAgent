@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 import { spawn } from "child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { execFile } from "child_process";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Attachment, ChatEvent, Endpoint } from "../src/shared/types.js";
@@ -89,10 +90,19 @@ export class OpenAIBackend {
         if (s.url) {
           try {
             await this.connectTimeout(client, new StreamableHTTPClientTransport(new URL(s.url)), 12000);
-          } catch {
+          } catch (e) {
             await client.close().catch(() => {});
+            const host = new URL(s.url).hostname;
+            if (host === "localhost" || host === "::1" || host.startsWith("127.")) throw e;
+            const headers = Object.entries(s.env ?? {})
+              .filter(([k]) => k.startsWith("HEADER_"))
+              .map(([k, v]) => `${k.slice(7)}: ${v}`);
+            if (/githubcopilot\.com$/.test(host) && !headers.some((h) => /^authorization:/i.test(h))) {
+              const tok = await this.ghToken();
+              if (tok) headers.push(`Authorization: Bearer ${tok}`);
+            }
             client = new Client({ name: "forgeagent", version: "0.1.0" });
-            await this.connectTimeout(client, stdio("npx", ["-y", "mcp-remote", s.url]), 180000);
+            await this.connectTimeout(client, stdio("npx", ["-y", "mcp-remote", s.url, ...headers.flatMap((h) => ["--header", h])]), 180000);
           }
         } else {
           await this.connectTimeout(client, stdio(s.command!, s.args), 60000);
@@ -119,6 +129,12 @@ export class OpenAIBackend {
   }
 
   lastCwd: string | undefined;
+
+  private ghToken() {
+    return new Promise<string | null>((res) => {
+      execFile("gh", ["auth", "token"], { env: this.shellEnv ?? process.env, timeout: 10000 }, (e, out) => res(e ? null : out.trim() || null));
+    });
+  }
 
   private connectTimeout(client: Client, transport: StdioClientTransport | StreamableHTTPClientTransport, ms: number) {
     return new Promise<void>((resolve, reject) => {
