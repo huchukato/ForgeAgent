@@ -12,7 +12,7 @@ export function resolveLang(pref: string | undefined): Lang {
 export function makeT(lang: Lang) {
   return (it: string, en?: string, ...args: (string | number)[]) => {
     let s = lang === "en" && en !== undefined ? en : it;
-    args.forEach((a, i) => { s = s.split(`{${i}`).join(String(a)); });
+    args.forEach((a, i) => { s = s.split(`{${i}}`).join(String(a)); });
     return s;
   };
 }
