@@ -73,14 +73,6 @@ npm run electron:build # build + package with electron-builder (release/)
 
 Settings live in `~/Library/Application Support/Electron/settings.json` (macOS); chat history in `chats.json`, encrypted keys in `secrets.json`.
 
-## 📦 Release
-
-Tag a version and the [release workflow](.github/workflows/release.yml) builds macOS/Windows/Linux and publishes a GitHub release with the matching `CHANGELOG.md` section:
-
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
-
 ## ⚠️ Honest limitations
 
 - The **Run** button executes code on your real filesystem — no sandbox. Review before running.
