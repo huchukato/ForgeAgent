@@ -8,7 +8,7 @@ import { addMcpServer, readMcpConfig, removeMcpServer, type McpServerSpec } from
 import * as chatStore from "./chatStore.js";
 import type { Attachment, BackendId, ChatDeleteArg, ChatEvent, ChatOpenArg, Endpoint, LocalChat, Settings } from "../src/shared/types.js";
 import { SEED_PROMPTS } from "../src/shared/prompts.js";
-import { spawn } from "child_process";
+import { spawn, execFile } from "child_process";
 
 const SETTINGS_PATH = path.join(app.getPath("userData"), "settings.json");
 
@@ -286,6 +286,16 @@ const parseDevinModels = async (): Promise<Record<string, ModelCost>> => {
   modelCosts = out;
   return out;
 };
+
+ipcMain.handle("devin:status", async () => {
+  const env = await getShellEnv();
+  return new Promise((res) => {
+    execFile("devin", ["auth", "status"], { env: env as NodeJS.ProcessEnv, timeout: 15000 }, (e, out) => {
+      if (!e) return res({ installed: true, authed: /logged in/i.test(out) });
+      res({ installed: (e as NodeJS.ErrnoException).code !== "ENOENT", authed: false });
+    });
+  });
+});
 
 ipcMain.handle("devin:config", async () => {
   devin.shellEnv = await getShellEnv();

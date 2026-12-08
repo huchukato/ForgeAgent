@@ -46,6 +46,7 @@ export type Settings = {
   webSearch: boolean;
   searchEngine: "google" | "bing" | "ddg" | "wiki" | "brave";
   prompts: Prompt[];
+  onboarded?: boolean;
 };
 
 export type BackendId = "devin" | string;

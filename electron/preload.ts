@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("forge", {
   editMessage: (backend: string, turnIndex: number, text: string, webSearch?: boolean, reasoning?: string, mode?: string, cwd?: string, agent?: boolean) => ipcRenderer.invoke("chat:edit", { backend, turnIndex, text, webSearch, reasoning, mode, cwd, agent }),
   regenerate: (backend: string, webSearch?: boolean, reasoning?: string, mode?: string, cwd?: string, agent?: boolean) => ipcRenderer.invoke("chat:regenerate", { backend, webSearch, reasoning, mode, cwd, agent }),
   cancel: () => ipcRenderer.invoke("chat:cancel"),
+  devinStatus: () => ipcRenderer.invoke("devin:status"),
   devinConfig: () => ipcRenderer.invoke("devin:config"),
   setDevinModel: (id: string) => ipcRenderer.invoke("devin:setModel", id),
   setDevinMode: (id: string) => ipcRenderer.invoke("devin:setMode", id),

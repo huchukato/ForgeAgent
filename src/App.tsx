@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, BookOpen, Brain, ChevronDown, FileText, Film, FolderOpen, Globe, History, MessageSquare, MessageSquareQuote, Music, Paperclip, PanelLeft, PanelRight, Plus, Settings as SettingsIcon, ShieldCheck, Square, Wrench, X } from "lucide-react";
+import { ArrowUp, BookOpen, Brain, ChevronDown, FileText, Film, FolderOpen, Globe, History, MessageSquare, MessageSquareQuote, Music, Paperclip, PanelLeft, PanelRight, Plus, Settings as SettingsIcon, ShieldCheck, Square, TriangleAlert, Wrench, X } from "lucide-react";
 import type { Attachment, ChatEvent, ChatOpenArg, Endpoint, Settings } from "./shared/types";
 import { Settings as SettingsPanel } from "./components/Settings";
+import Onboarding from "./components/Onboarding";
 import { Artifacts, Artifact } from "./components/Artifacts";
 import { Message, ThinkBlock, ToolCard, PermissionCard } from "./components/Chat";
 import type { Citations } from "./components/Markdown";
@@ -52,6 +53,8 @@ export default function App() {
   const [devinMode, setDevinMode] = useState<{ current: string; options: { value: string; name: string }[] } | null>(null);
   const [devinThinking, setDevinThinking] = useState<{ current: string; options: { value: string; name: string }[] } | null>(null);
   const [update, setUpdate] = useState<{ latest?: string; releaseUrl?: string; downloadUrl?: string } | null>(null);
+  const [devinStatus, setDevinStatus] = useState<{ installed: boolean; authed: boolean } | null>(null);
+  const [onboarding, setOnboarding] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [vars, setVars] = useState<Record<string, string>>({});
   const [dragging, setDragging] = useState(false);
@@ -70,9 +73,10 @@ export default function App() {
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
 
   useEffect(() => {
-    window.forge.getSettings().then((r) => { setSettings(r.settings); setMcpAvailable(r.mcpAvailable); setMcpSpecs(r.mcpSpecs); });
+    window.forge.getSettings().then((r) => { setSettings(r.settings); setMcpAvailable(r.mcpAvailable); setMcpSpecs(r.mcpSpecs); setOnboarding(!r.settings.onboarded); });
     window.forge.hasBraveKey().then(setBraveKeySet);
     window.forge.checkUpdates().then((r) => { if (!r.error && !r.upToDate) setUpdate(r); }).catch(() => {});
+    window.forge.devinStatus().then(setDevinStatus).catch(() => {});
     if (backend === "devin") window.forge.devinConfig().then((c) => { setDevinModel(c?.model ?? null); setDevinMode(c?.mode ?? null); setDevinThinking(c?.thinking ?? null); });
   }, []);
 
@@ -286,7 +290,12 @@ export default function App() {
                     className={`relative mb-1 flex w-full flex-col rounded-lg px-3 py-2 text-left transition ${backend === b.id ? "bg-selection" : "hover:bg-selection"}`}
                   >
                     {backend === b.id && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-amber-500" />}
-                    <span className="truncate text-sm font-medium">{b.name}</span>
+                    <span className="flex items-center gap-1.5 truncate text-sm font-medium">
+                      {b.name}
+                      {b.id === "devin" && devinStatus && (!devinStatus.installed || !devinStatus.authed) && (
+                        <TriangleAlert size={12} className="shrink-0 text-amber-500" />
+                      )}
+                    </span>
                     <span className="truncate text-[11px] text-muted">{b.sub}</span>
                   </button>
                 ))}
@@ -384,6 +393,17 @@ export default function App() {
             {update.downloadUrl && <button className="font-semibold text-amber-500 hover:underline" onClick={() => window.forge.openExternal(update.downloadUrl!)}>{t("Scarica", "Download")}</button>}
             <button className="text-muted hover:text-ink hover:underline" onClick={() => window.forge.openExternal(update.releaseUrl ?? "")}>{t("Dettagli", "Details")}</button>
             <button className="text-muted hover:text-ink" onClick={() => setUpdate(null)}><X size={12} /></button>
+          </div>
+        )}
+
+        {backend === "devin" && devinStatus && (!devinStatus.installed || !devinStatus.authed) && (
+          <div className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs">
+            <TriangleAlert size={12} className="shrink-0 text-amber-500" />
+            {!devinStatus.installed ? (
+              <span>{t("Devin CLI non trovato — installa con", "Devin CLI not found — install with")} <code className="rounded bg-line/60 px-1 font-mono">brew install --cask devin-cli</code> {t("poi esegui", "then run")} <code className="rounded bg-line/60 px-1 font-mono">devin auth login</code></span>
+            ) : (
+              <span>{t("Devin CLI non autenticato — esegui", "Devin CLI not authenticated — run")} <code className="rounded bg-line/60 px-1 font-mono">devin auth login</code></span>
+            )}
           </div>
         )}
 
@@ -545,6 +565,7 @@ export default function App() {
       {artifact && <Artifacts artifact={artifact} onClose={() => setArtifact(null)} />}
       {historyOpen && <HistoryDrawer endpoints={endpoints.map((e) => ({ id: e.id, name: e.name || "Untitled" }))} onOpen={openChat} onClose={() => setHistoryOpen(false)} />}
       {showSettings && <SettingsPanel settings={settings} mcpAvailable={mcpAvailable} mcpSpecs={mcpSpecs} braveKeySet={braveKeySet} onSave={saveSettings} onMcpAdded={(names) => { setMcpAvailable(names); window.forge.getSettings().then((r) => setMcpSpecs(r.mcpSpecs)); }} onClose={() => setShowSettings(false)} />}
+      {onboarding && <Onboarding settings={settings} onDone={(s) => { setSettings(s); setOnboarding(false); }} />}
     </div>
     </LangContext.Provider>
   );

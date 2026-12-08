@@ -9,6 +9,7 @@ declare global {
       editMessage: (backend: string, turnIndex: number, text: string, webSearch?: boolean, reasoning?: string, mode?: string, cwd?: string, agent?: boolean) => Promise<{ ok: boolean; error?: string }>;
       regenerate: (backend: string, webSearch?: boolean, reasoning?: string, mode?: string, cwd?: string, agent?: boolean) => Promise<{ ok: boolean; error?: string }>;
       cancel: () => Promise<void>;
+      devinStatus: () => Promise<{ installed: boolean; authed: boolean }>;
       devinConfig: () => Promise<{ model: { current: string; options: { value: string; name: string; cost: { free: boolean; label: string } | null }[] } | null; mode: { current: string; options: { value: string; name: string }[] } | null; thinking: { current: string; options: { value: string; name: string }[] } | null; speed: { current: string; options: { value: string; name: string }[] } | null } | null>;
       setDevinModel: (id: string) => Promise<void>;
       setDevinMode: (id: string) => Promise<void>;
