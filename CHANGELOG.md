@@ -6,7 +6,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.1]
 
 ### Added
-- **Onboarding wizard** — first-run setup (language, Devin CLI check, optional endpoint) shown once, skipped afterwards.
+- **Onboarding wizard** — first-run setup (language, Devin CLI check, web search engine, optional endpoint) shown once, skipped afterwards.
 - **Devin CLI status** — sidebar warning icon + in-chat banner with install/auth commands when the CLI is missing or not logged in.
 - **MCP reconnect** — per-server refresh button; remote servers retry through `mcp-remote` (OAuth via browser); GitHub auto-uses `gh auth token`; `HEADER_*` env vars become request headers.
 - **Shell tool in Agent mode** — endpoints can run shell commands, read-only commands auto-approved in Smart mode.
@@ -14,6 +14,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ### Fixed
 - Packaged app resolves the login-shell environment (`devin`, `npx`, MCP servers no longer fail with ENOENT when launched from Finder).
 - Endpoint model fetch tolerates cold starts (180s timeout) and reports them clearly.
+- `{0}` interpolation in translated strings left a trailing brace (visible in the update banner).
 - MCP panel layout: server rows no longer overflow; installed servers can't be duplicated from the catalog.
 
 ## [0.1.0]
