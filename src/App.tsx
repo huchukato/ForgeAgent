@@ -52,7 +52,7 @@ export default function App() {
   const [promptMenuOpen, setPromptMenuOpen] = useState(false);
   const [devinMode, setDevinMode] = useState<{ current: string; options: { value: string; name: string }[] } | null>(null);
   const [devinThinking, setDevinThinking] = useState<{ current: string; options: { value: string; name: string }[] } | null>(null);
-  const [update, setUpdate] = useState<{ latest?: string; releaseUrl?: string; downloadUrl?: string; auto?: boolean; phase?: "ready" | "downloading" | "done"; percent?: number; err?: string } | null>(null);
+  const [update, setUpdate] = useState<{ latest?: string; releaseUrl?: string; downloadUrl?: string; zipUrl?: string; newApp?: string; auto?: boolean; phase?: "ready" | "downloading" | "done"; percent?: number; err?: string } | null>(null);
   const [devinStatus, setDevinStatus] = useState<{ installed: boolean; authed: boolean } | null>(null);
   const [onboarding, setOnboarding] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
@@ -396,10 +396,14 @@ export default function App() {
           <div className="flex items-center justify-center gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs">
             <span>{t("ForgeAgent v{0} disponibile", "ForgeAgent v{0} is available", update.latest ?? "")}</span>
             {update.phase === "done" ? (
-              <button className="font-semibold text-amber-500 hover:underline" onClick={() => window.forge.installUpdate()}>{t("Riavvia per aggiornare", "Restart to update")}</button>
+              <button className="font-semibold text-amber-500 hover:underline" onClick={() => window.forge.installUpdate(update.newApp)}>{t("Riavvia per aggiornare", "Restart to update")}</button>
             ) : update.auto ? (
               update.phase === "downloading" ? <span>{update.percent ?? 0}%</span>
-              : <button className="font-semibold text-amber-500 hover:underline" onClick={() => { setUpdate({ ...update, phase: "downloading", percent: 0 }); window.forge.downloadUpdate(); }}>{t("Aggiorna", "Update")}</button>
+              : <button className="font-semibold text-amber-500 hover:underline" onClick={async () => {
+                  setUpdate({ ...update, phase: "downloading", percent: 0 });
+                  const r = await window.forge.downloadUpdate(update.zipUrl);
+                  setUpdate((u) => u && { ...u, phase: r?.ok ? "done" : "ready", newApp: r?.newApp, err: r?.ok ? undefined : r?.error });
+                }}>{t("Aggiorna", "Update")}</button>
             ) : update.downloadUrl ? (
               <button className="font-semibold text-amber-500 hover:underline" onClick={() => window.forge.openExternal(update.downloadUrl!)}>{t("Scarica", "Download")}</button>
             ) : null}

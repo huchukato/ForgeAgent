@@ -16,8 +16,8 @@ contextBridge.exposeInMainWorld("forge", {
   savePastedText: (text: string) => ipcRenderer.invoke("paste:save", text),
   runCode: (bin: string, code: string) => ipcRenderer.invoke("code:run", bin, code),
   checkUpdates: () => ipcRenderer.invoke("update:check"),
-  downloadUpdate: () => ipcRenderer.invoke("update:download"),
-  installUpdate: () => ipcRenderer.invoke("update:install"),
+  downloadUpdate: (zipUrl?: string) => ipcRenderer.invoke("update:download", { zipUrl }),
+  installUpdate: (newApp?: string) => ipcRenderer.invoke("update:install", { newApp }),
   onUpdateEvent: (cb: (e: { type: string; percent?: number; error?: string }) => void) => {
     const listener = (_: unknown, e: { type: string; percent?: number; error?: string }) => cb(e);
     ipcRenderer.on("update:event", listener);
