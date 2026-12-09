@@ -52,7 +52,7 @@ export default function App() {
   const [promptMenuOpen, setPromptMenuOpen] = useState(false);
   const [devinMode, setDevinMode] = useState<{ current: string; options: { value: string; name: string }[] } | null>(null);
   const [devinThinking, setDevinThinking] = useState<{ current: string; options: { value: string; name: string }[] } | null>(null);
-  const [update, setUpdate] = useState<{ latest?: string; releaseUrl?: string; downloadUrl?: string; auto?: boolean; phase?: "ready" | "downloading" | "done"; percent?: number } | null>(null);
+  const [update, setUpdate] = useState<{ latest?: string; releaseUrl?: string; downloadUrl?: string; auto?: boolean; phase?: "ready" | "downloading" | "done"; percent?: number; err?: string } | null>(null);
   const [devinStatus, setDevinStatus] = useState<{ installed: boolean; authed: boolean } | null>(null);
   const [onboarding, setOnboarding] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
@@ -79,7 +79,7 @@ export default function App() {
     window.forge.onUpdateEvent?.((e) => {
       if (e.type === "progress") setUpdate((u) => u && { ...u, phase: "downloading", percent: e.percent });
       else if (e.type === "downloaded") setUpdate((u) => u && { ...u, phase: "done" });
-      else if (e.type === "error") setUpdate((u) => u && { ...u, phase: "ready", auto: false });
+      else if (e.type === "error") setUpdate((u) => u && { ...u, phase: u.phase === "done" ? "done" : "ready", err: e.error });
     });
     window.forge.devinStatus().then(setDevinStatus).catch(() => {});
     if (backend === "devin") window.forge.devinConfig().then((c) => { setDevinModel(c?.model ?? null); setDevinMode(c?.mode ?? null); setDevinThinking(c?.thinking ?? null); });
@@ -403,6 +403,7 @@ export default function App() {
             ) : update.downloadUrl ? (
               <button className="font-semibold text-amber-500 hover:underline" onClick={() => window.forge.openExternal(update.downloadUrl!)}>{t("Scarica", "Download")}</button>
             ) : null}
+            {update.err && <span className="text-red-400 truncate max-w-64" title={update.err}>{update.err}</span>}
             <button className="text-muted hover:text-ink hover:underline" onClick={() => window.forge.openExternal(update.releaseUrl ?? "")}>{t("Dettagli", "Details")}</button>
             <button className="text-muted hover:text-ink" onClick={() => setUpdate(null)}><X size={12} /></button>
           </div>

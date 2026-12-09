@@ -160,9 +160,10 @@ const manualUpdateCheck = async () => {
 };
 
 autoUpdater.autoDownload = false;
+const updLog = (m: string) => { try { fs.appendFileSync(path.join(app.getPath("userData"), "updater.log"), `${new Date().toISOString()} ${m}\n`); } catch {} };
 autoUpdater.on("download-progress", (p) => win?.webContents.send("update:event", { type: "progress", percent: Math.round(p.percent) }));
-autoUpdater.on("update-downloaded", () => win?.webContents.send("update:event", { type: "downloaded" }));
-autoUpdater.on("error", (e) => win?.webContents.send("update:event", { type: "error", error: String(e?.message ?? e) }));
+autoUpdater.on("update-downloaded", (i) => { updLog(`downloaded ${i?.version}`); win?.webContents.send("update:event", { type: "downloaded" }); });
+autoUpdater.on("error", (e) => { updLog(`error: ${e?.stack ?? e}`); win?.webContents.send("update:event", { type: "error", error: String(e?.message ?? e) }); });
 
 ipcMain.handle("update:check", async () => {
   const manual = await manualUpdateCheck();
