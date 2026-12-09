@@ -264,7 +264,7 @@ export function Settings({ settings, mcpAvailable, mcpSpecs, braveKeySet, addEnd
                 </div>
               </>
             )}
-            {s.endpoints.map((e, i) => ({ e, i })).filter(({ e }) => provOf(e) === provSel).map(({ i }) => epCard(i))}
+            {s.endpoints.map((e, i) => ({ e, i })).filter(({ e }) => (provOf(e) || "openai") === provSel).map(({ i }) => epCard(i))}
             {provSel === "openrouter" && (
               <button className="mb-3 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-400" onClick={() => setS({ ...s, endpoints: [...s.endpoints, { ...blank(), name: "OpenRouter", baseURL: "https://openrouter.ai/api/v1", provider: "openrouter" }] })}>+ OpenRouter</button>
             )}
