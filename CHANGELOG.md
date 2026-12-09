@@ -3,6 +3,30 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.0]
+
+### Added
+- **Provider management** — Settings → Providers now lists provider types in a middle column: **CLI** (Devin — on/off switch, install/auth status, re-check), **RunPod**, **OpenAI Compatible**, **OpenRouter**. RunPod gets an add-by-endpoint-ID field (just the ID, the base URL is built for you) plus Public Endpoint presets (Kimi, GLM, Qwen3-32B); OpenRouter has its own prefilled add. Endpoints are auto-sorted into the right provider by URL.
+- **MCP picker in composer** — in Agent mode a plug button toggles all MCP tools on/off (default off); the chevron opens a per-server picker. Only selected servers' tools reach the model, so small-context endpoints fit.
+- **Per-endpoint model dropdown** — endpoints with multiple model variants (fetched or preset) get a Devin-style selector in the chat header; the pick persists.
+- **Auto-detected capabilities** — the Fetch button now fills `models`, `reasoningLevels` (kimi/qwen3/deepseek/gpt-oss/glm/o1/o3 patterns), `vision`, and `contextLen` (from HF `config.json` `max_position_embeddings`); context length is editable in Additional settings.
+- **Reasoning defaults** — the brain selector auto-activates at `medium` (or the endpoint's saved choice) on reasoning-capable models; your pick persists on the endpoint.
+- **Context counter** — a progress ring + % chip next to the send button; hover shows `used / total context used`; turns red past 85%. Token and per-token cost counters for priced models.
+- **Web image search** — new `web__image_search` tool (Brave Images, requires Brave engine + key); the model can embed images inline in answers.
+- **Terminal-styled shell tool** — commands and output render in a themed terminal card with `$` prompt, per theme.
+- **Sidebar toggles** — every backend entry has an on/off switch (dimmed when off); the `+` button opens Settings → Providers with a blank endpoint.
+- **Streaming thinking** — the Thinking block auto-scrolls while writing and collapses itself when the answer starts.
+- **Citation pills** — sources render as link-icon chips instead of bracketed numbers.
+
+### Changed
+- **Chat mode no longer sends MCP tool schemas** — chat requests carry only web tools; Agent mode sends MCP + install + shell. Fixes context-overflow 400s on small endpoints and shrinks every prompt.
+- Web search adds a system hint so small models actually call `web__search` for fresh info.
+- Web search and MCP tools now default to **off** (toggle per request).
+
+### Fixed
+- Fetch results (`models`/`reasoningLevels`/`contextLen`) were clobbered by a stale-state write from the async model-info call.
+- Reasoning selector silently reset to off on every message send.
+
 ## [0.1.3]
 
 ### Fixed

@@ -5,7 +5,7 @@ declare global {
     forge: {
       getSettings: () => Promise<{ settings: Settings; mcpAvailable: string[]; mcpSpecs: Record<string, { command?: string; args?: string[]; url?: string; env?: Record<string, string> }> }>;
       setSettings: (s: Settings) => Promise<boolean>;
-      send: (backend: string, text: string, webSearch?: boolean, attachments?: Attachment[], reasoning?: string, cwd?: string, mode?: string, agent?: boolean) => Promise<{ ok: boolean; error?: string }>;
+      send: (backend: string, text: string, webSearch?: boolean, attachments?: Attachment[], reasoning?: string, cwd?: string, mode?: string, agent?: boolean, mcpFilter?: string[]) => Promise<{ ok: boolean; error?: string }>;
       editMessage: (backend: string, turnIndex: number, text: string, webSearch?: boolean, reasoning?: string, mode?: string, cwd?: string, agent?: boolean) => Promise<{ ok: boolean; error?: string }>;
       regenerate: (backend: string, webSearch?: boolean, reasoning?: string, mode?: string, cwd?: string, agent?: boolean) => Promise<{ ok: boolean; error?: string }>;
       cancel: () => Promise<void>;
@@ -27,6 +27,7 @@ declare global {
       openExternal: (url: string) => Promise<void>;
       setBraveKey: (key: string) => Promise<boolean>;
       hasBraveKey: () => Promise<boolean>;
+      fetchModelInfo: (model: string) => Promise<{ ok: true; contextLen: number | null } | { ok: false; error: string }>;
       fetchModels: (baseURL: string, apiKey: string) => Promise<{ ok: true; models: string[] } | { ok: false; error: string }>;
       mcpAdd: (spec: { name: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string }) => Promise<{ ok: true; mcpAvailable: string[] } | { ok: false; error: string }>;
       mcpRemove: (name: string) => Promise<{ ok: true; mcpAvailable: string[] } | { ok: false; error: string }>;

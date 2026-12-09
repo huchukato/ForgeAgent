@@ -4,7 +4,7 @@ export type ChatEvent =
   | { type: "user"; text: string }
   | { type: "tool"; id: string; name: string; status: string; args?: unknown; result?: string }
   | { type: "permission"; id: string; title: string; options: { optionId: string; name: string; kind: string }[] }
-  | { type: "usage"; cost?: number; model: string }
+  | { type: "usage"; cost?: number; model: string; inTok?: number; outTok?: number; ctx?: number }
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -26,11 +26,14 @@ export type Endpoint = {
   baseURL: string;
   apiKey: string;
   model: string;
+  models?: string[];
+  contextLen?: number;
   enabled: boolean;
+  provider?: string;
   maxTokens?: number;
   temperature?: number;
   topP?: number;
-  reasoningEffort?: "low" | "medium" | "high";
+  reasoningEffort?: string;
   reasoningLevels?: string[];
   systemPrompt?: string;
   vision?: boolean;
@@ -47,6 +50,7 @@ export type Settings = {
   searchEngine: "google" | "bing" | "ddg" | "wiki" | "brave";
   prompts: Prompt[];
   onboarded?: boolean;
+  devinEnabled?: boolean;
 };
 
 export type BackendId = "devin" | string;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Brain, ChevronDown, Copy, FileCode2, FileText, Pencil, RotateCcw } from "lucide-react";
 import { useT, type makeT } from "../i18n";
 import type { Attachment, ChatEvent } from "../shared/types";
@@ -58,9 +58,12 @@ export function Message({ role, text, atts, citations, onOpenArtifact, onCopy, o
   );
 }
 
-export function ThinkBlock({ text }: { text: string }) {
+export function ThinkBlock({ text, done }: { text: string; done?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(true);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (done) setOpen(false); }, [done]);
+  useEffect(() => { if (!done) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }); }, [text, done]);
   return (
     <div className="my-2 max-w-[85%] overflow-hidden rounded-xl border border-line">
       <button className="flex w-full items-center gap-2 px-3 py-2 text-xs text-muted transition hover:bg-line/40" onClick={() => setOpen(!open)}>
@@ -68,7 +71,7 @@ export function ThinkBlock({ text }: { text: string }) {
         <span className="font-medium">{t("Pensiero", "Thinking")}</span>
         <ChevronDown size={13} className={`ml-auto transition ${open ? "" : "-rotate-90"}`} />
       </button>
-      {open && <div className="max-h-72 overflow-y-auto whitespace-pre-wrap border-t border-line px-3 py-2 text-xs leading-relaxed text-muted">{text}</div>}
+      {open && <div ref={scrollRef} className="max-h-72 overflow-y-auto whitespace-pre-wrap border-t border-line px-3 py-2 text-xs leading-relaxed text-muted">{text}</div>}
     </div>
   );
 }
@@ -76,6 +79,7 @@ export function ThinkBlock({ text }: { text: string }) {
 const toolName = (n: string, t: ReturnType<typeof makeT>) => {
   if (n === "web__search") return t("Ricerca web", "Web search");
   if (n === "web__fetch") return t("Lettura pagina", "Fetch page");
+  if (n === "web__image_search") return t("Ricerca immagini", "Image search");
   if (n === "shell") return t("Terminale", "Shell");
   const parts = n.split("__");
   return parts.length === 2 ? `${parts[0]} · ${parts[1]}` : n;
@@ -95,6 +99,24 @@ export function ToolCard({ tool }: { tool: ToolEvent }) {
   const color = tool.status === "completed" ? "text-amber-500" : tool.status === "failed" ? "text-danger-500" : "text-muted";
   const sym = tool.status === "completed" ? "✓" : tool.status === "failed" ? "✕" : "▸";
   const args = fmtArgs(tool.args);
+  if (tool.name === "shell") {
+    return (
+      <div className="my-1 max-w-[85%] overflow-hidden rounded-lg border border-line bg-surface font-mono text-[12px] text-ink">
+        <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-[11px] text-muted">
+          <span className={color}>{sym}</span>
+          <span>{t("Terminale", "Shell")}</span>
+          <span className={`ml-auto shrink-0 ${color}`}>{statusLabel[tool.status] ?? tool.status}</span>
+        </div>
+        <div className="max-h-64 overflow-auto bg-line/30 px-3 py-2">
+          <div className="flex gap-2">
+            <span className="shrink-0 select-none text-amber-500">$</span>
+            <span className="whitespace-pre-wrap break-all">{args}</span>
+          </div>
+          {tool.result && <pre className="mt-1.5 whitespace-pre-wrap break-all text-muted">{tool.result}</pre>}
+        </div>
+      </div>
+    );
+  }
   return (
     <details className="my-0.5 font-mono text-[12px]">
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded px-2 py-1 hover:bg-line/40">

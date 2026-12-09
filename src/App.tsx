@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, BookOpen, Brain, ChevronDown, FileText, Film, FolderOpen, Globe, History, MessageSquare, MessageSquareQuote, Music, Paperclip, PanelLeft, PanelRight, Plus, Settings as SettingsIcon, ShieldCheck, Square, TriangleAlert, Wrench, X } from "lucide-react";
+import { ArrowUp, BookOpen, Brain, ChevronDown, FileText, Film, FolderOpen, Globe, History, MessageSquare, MessageSquareQuote, Music, Paperclip, PanelLeft, PanelRight, Plug, Plus, Settings as SettingsIcon, ShieldCheck, Square, TriangleAlert, Wrench, X } from "lucide-react";
 import type { Attachment, ChatEvent, ChatOpenArg, Endpoint, Settings } from "./shared/types";
 import { Settings as SettingsPanel } from "./components/Settings";
 import Onboarding from "./components/Onboarding";
@@ -13,7 +13,17 @@ import { LangContext, makeT, resolveLang } from "./i18n";
 
 type Item = { kind: "user"; text: string; atts?: Attachment[] } | { kind: "assistant"; text: string } | ChatEvent & { kind: "event" };
 
-const EMPTY: Settings = { endpoints: [], mcpServers: [], maxIterations: 12, gateDestructive: true, webSearch: true, searchEngine: "google", theme: "system", prompts: [] };
+const PRICES: Record<string, { in: number; out: number }> = {
+  "glm-5.3": { in: 0.77, out: 2.42 },
+  "Qwen/Qwen3-32B-AWQ": { in: 10, out: 10 },
+  "kimi-k2.6": { in: 0.95, out: 4 },
+  "kimi-k2.7-code": { in: 0.95, out: 4 },
+  "kimi-k3": { in: 3, out: 15 },
+  "kimi-k3.1-pro": { in: 2, out: 10 },
+  "kimi-k3.1-pro-highspeed": { in: 4, out: 20 },
+};
+
+const EMPTY: Settings = { endpoints: [], mcpServers: [], maxIterations: 12, gateDestructive: true, webSearch: false, searchEngine: "google", theme: "system", prompts: [] };
 
 const MODE_SEQ = ["smart", "auto", "plan", "ask"];
 const MODE_LABEL: Record<string, string> = { smart: "Smart", auto: "Auto", plan: "Plan", ask: "Chiedi" };
@@ -34,14 +44,17 @@ export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
+  const [usage, setUsage] = useState({ inTok: 0, outTok: 0, cost: 0, priced: false, ctx: 0 });
+  const mcpEnabledNames = Object.keys(mcpSpecs).filter((n) => settings.mcpServers.includes(n));
   const [showSettings, setShowSettings] = useState(false);
+  const [addEndpoint, setAddEndpoint] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [sidebar, setSidebar] = useState(true);
   const [artifact, setArtifact] = useState<Artifact | null>(null);
   const [citations, setCitations] = useState<Citations>({});
   const [resolved, setResolved] = useState<Record<string, boolean>>({});
   const [braveKeySet, setBraveKeySet] = useState(false);
-  const [web, setWeb] = useState(true);
+  const [web, setWeb] = useState(false);
   const [devinModel, setDevinModel] = useState<{ current: string; options: { value: string; name: string; cost: { free: boolean; label: string } | null }[] } | null>(null);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [reasoning, setReasoning] = useState("");
@@ -49,6 +62,8 @@ export default function App() {
   const [cwd, setCwd] = useState("");
   const [mode, setMode] = useState("smart");
   const [chatMode, setChatMode] = useState<"agent" | "chat">("chat");
+  const [mcpPick, setMcpPick] = useState<string[] | null>([]);
+  const [mcpMenuOpen, setMcpMenuOpen] = useState(false);
   const [promptMenuOpen, setPromptMenuOpen] = useState(false);
   const [devinMode, setDevinMode] = useState<{ current: string; options: { value: string; name: string }[] } | null>(null);
   const [devinThinking, setDevinThinking] = useState<{ current: string; options: { value: string; name: string }[] } | null>(null);
@@ -92,7 +107,6 @@ export default function App() {
 
   useEffect(() => {
     if (backend === "devin") window.forge.devinConfig().then((c) => { setDevinModel(c?.model ?? null); setDevinMode(c?.mode ?? null); setDevinThinking(c?.thinking ?? null); });
-    setReasoning("");
     setEditTurn(null);
     setPromptMenuOpen(false);
   }, [backend, running]);
@@ -120,7 +134,10 @@ export default function App() {
       } else if (e.type === "done" || e.type === "error") {
         setRunning(false);
         if (e.type === "error") setItems((p) => [...p, { kind: "event", ...e }]);
-      } else if (e.type !== "usage") {
+      } else if (e.type === "usage") {
+        const p = PRICES[e.model];
+        setUsage((u) => ({ inTok: u.inTok + (e.inTok ?? 0), outTok: u.outTok + (e.outTok ?? 0), cost: u.cost + (p ? ((e.inTok ?? 0) * p.in + (e.outTok ?? 0) * p.out) / 1e6 : 0), priced: u.priced || !!p, ctx: e.ctx ?? u.ctx }));
+      } else {
         if (e.type === "tool" && e.name === "web__search" && e.result) {
           const found: Citations = {};
           const re = /\[(\d+)\]\s+([^\n]+)\n(\S+)/g;
@@ -135,9 +152,25 @@ export default function App() {
 
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [items]);
 
+  const patchSettings = (ns: Settings) => { setSettings(ns); void window.forge.setSettings(ns); };
   const endpoints = settings.endpoints.filter((e: Endpoint) => e.enabled);
+  useEffect(() => {
+    const devinOn = settings.devinEnabled !== false;
+    const on = backend === "devin" ? devinOn : settings.endpoints.find((e) => e.id === backend)?.enabled;
+    if (!on) setBackend(devinOn ? "devin" : settings.endpoints.find((e) => e.enabled)?.id ?? "devin");
+  }, [settings, backend]);
   const curEp = backend === "devin" ? null : endpoints.find((e) => e.id === backend) ?? null;
+  const setEpModel = (m: string) => {
+    if (!curEp) return;
+    const s = { ...settings, endpoints: settings.endpoints.map((e) => e.id === curEp.id ? { ...e, model: m } : e) };
+    setSettings(s);
+    void window.forge.setSettings(s);
+  };
   const reasoningLevels = curEp?.reasoningLevels ?? [];
+  useEffect(() => {
+    const lv = curEp?.reasoningLevels ?? [];
+    setReasoning(lv.length ? (curEp!.reasoningEffort && lv.includes(curEp!.reasoningEffort) ? curEp!.reasoningEffort : lv.includes("medium") ? "medium" : lv[0]) : "");
+  }, [backend, curEp?.id]);
   const current = backend === "devin" ? "Devin" : curEp?.name ?? "Devin";
 
   const send = async (override?: string) => {
@@ -162,7 +195,7 @@ export default function App() {
       return;
     }
     setRunning(true);
-    await window.forge.send(backend, text, web && backend !== "devin", atts, reasoning || undefined, cwd || undefined, mode, chatMode === "agent");
+    await window.forge.send(backend, text, web && backend !== "devin", atts, reasoning || undefined, cwd || undefined, mode, chatMode === "agent", mcpPick ?? undefined);
   };
 
   const copyText = (t: string) => navigator.clipboard.writeText(t);
@@ -227,11 +260,13 @@ export default function App() {
     setItems([]);
     setArtifact(null);
     setCitations({});
+    setUsage({ inTok: 0, outTok: 0, cost: 0, priced: false, ctx: 0 });
   };
 
   const openChat = async (arg: ChatOpenArg) => {
     setHistoryOpen(false);
     setCitations({});
+    setUsage({ inTok: 0, outTok: 0, cost: 0, priced: false, ctx: 0 });
     if (arg.kind === "devin") {
       setBackend("devin");
       setItems([]);
@@ -260,6 +295,7 @@ export default function App() {
     if (braveKey) { await window.forge.setBraveKey(braveKey); setBraveKeySet(true); }
     setSettings(s);
     setShowSettings(false);
+    setAddEndpoint(false);
   };
 
   const openArtifact = (a: Artifact) => setArtifact(a);
@@ -273,13 +309,13 @@ export default function App() {
         <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-panel">
           <div className="flex items-center gap-1 p-2">
             <button className={iconBtn} onClick={() => setSidebar(false)} title={t("Nascondi barra", "Hide sidebar")}><PanelLeft size={17} /></button>
-            <button className={iconBtn} onClick={reset} title={t("Nuova chat", "New chat")}><Plus size={17} /></button>
+            <button className={iconBtn} onClick={() => { setAddEndpoint(true); setShowSettings(true); }} title={t("Aggiungi endpoint", "Add endpoint")}><Plus size={17} /></button>
           </div>
           <div className="flex-1 overflow-y-auto px-2 py-2">
             {([
-              { label: "Agent", items: [{ id: "devin", name: "Devin", sub: t("CLI · ACP · il tuo account Devin", "CLI · ACP · your Devin account") }] },
-              { label: "Endpoints", items: endpoints.map((e) => ({ id: e.id, name: e.name || "Untitled", sub: e.model })) },
-            ]).map((g) => (
+              { label: "Agent", items: [{ id: "devin", name: "Devin", sub: t("CLI · ACP · il tuo account Devin", "CLI · ACP · your Devin account"), off: settings.devinEnabled === false, toggle: () => patchSettings({ ...settings, devinEnabled: settings.devinEnabled === false }) }] },
+              { label: "Endpoints", items: settings.endpoints.map((e) => ({ id: e.id, name: e.name || "Untitled", sub: e.model, off: !e.enabled, toggle: () => patchSettings({ ...settings, endpoints: settings.endpoints.map((x) => (x.id === e.id ? { ...x, enabled: !x.enabled } : x)) }) })) },
+            ]).filter((g) => g.items.length > 0).map((g) => (
               <div key={g.label} className="mb-4">
                 <div className="mb-2 flex items-center justify-between px-2">
                   <div className="flex items-center gap-2">
@@ -291,17 +327,27 @@ export default function App() {
                 {g.items.map((b) => (
                   <button
                     key={b.id}
-                    onClick={() => setBackend(b.id)}
-                    className={`relative mb-1 flex w-full flex-col rounded-lg px-3 py-2 text-left transition ${backend === b.id ? "bg-selection" : "hover:bg-selection"}`}
+                    onClick={() => !b.off && setBackend(b.id)}
+                    className={`relative mb-1 flex w-full items-center rounded-lg px-3 py-2 text-left transition ${backend === b.id && !b.off ? "bg-selection" : "hover:bg-selection"} ${b.off ? "opacity-50" : ""}`}
                   >
-                    {backend === b.id && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-amber-500" />}
-                    <span className="flex items-center gap-1.5 truncate text-sm font-medium">
-                      {b.name}
-                      {b.id === "devin" && devinStatus && (!devinStatus.installed || !devinStatus.authed) && (
-                        <TriangleAlert size={12} className="shrink-0 text-amber-500" />
-                      )}
+                    {backend === b.id && !b.off && <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-amber-500" />}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="flex items-center gap-1.5 truncate text-sm font-medium">
+                        {b.name}
+                        {b.id === "devin" && devinStatus && (!devinStatus.installed || !devinStatus.authed) && (
+                          <TriangleAlert size={12} className="shrink-0 text-amber-500" />
+                        )}
+                      </span>
+                      <span className="truncate text-[11px] text-muted">{b.sub}</span>
                     </span>
-                    <span className="truncate text-[11px] text-muted">{b.sub}</span>
+                    <span
+                      role="switch"
+                      aria-checked={!b.off}
+                      onClick={(ev) => { ev.stopPropagation(); b.toggle(); }}
+                      className={`relative ml-2 h-4 w-7 shrink-0 cursor-pointer rounded-full transition ${b.off ? "bg-line" : "bg-amber-500"}`}
+                    >
+                      <span className={`absolute top-0.5 size-3 rounded-full bg-white transition ${b.off ? "left-0.5" : "left-3.5"}`} />
+                    </span>
                   </button>
                 ))}
               </div>
@@ -341,12 +387,25 @@ export default function App() {
                     value={backend}
                     onChange={(e) => setBackend(e.target.value)}
                   >
-                    <option value="devin">Devin (CLI · ACP)</option>
+                    {settings.devinEnabled !== false && <option value="devin">Devin (CLI · ACP)</option>}
                     {endpoints.map((e: Endpoint) => <option key={e.id} value={e.id}>{e.name} · {e.model}</option>)}
                   </select>
                 </>
               )}
             </label>
+            {backend !== "devin" && curEp && (curEp.models?.length ?? 0) > 1 && (
+              <label className="relative flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted hover:bg-line/60">
+                <span className="font-medium text-ink">{curEp.model}</span>
+                <ChevronDown size={14} className="text-muted" />
+                <select
+                  className="absolute inset-0 cursor-pointer opacity-0"
+                  value={curEp.model}
+                  onChange={(e) => setEpModel(e.target.value)}
+                >
+                  {curEp.models!.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </label>
+            )}
             {backend === "devin" && devinModel && (
               <label className="relative flex items-center rounded-lg px-2 py-1 text-xs text-muted hover:bg-line/60">
                 <span className="font-medium text-ink">{devinModel.options.find((o) => o.value === devinModel.current)?.name ?? devinModel.current}</span>
@@ -444,7 +503,7 @@ export default function App() {
                   return <Message key={i} role="user" text={it.text} atts={it.atts} onCopy={() => copyText(it.text)} onEdit={backend === "devin" ? undefined : () => startEdit(i, userTurn, it.text)} />;
                 }
                 if (it.kind === "assistant") return <Message key={i} role="assistant" text={it.text} citations={citations} onOpenArtifact={openArtifact} onCopy={() => copyText(it.text)} onRegenerate={backend !== "devin" && i === lastAssistant && !running ? regenerate : undefined} />;
-                if (it.type === "think") return <ThinkBlock key={i} text={it.text} />;
+                if (it.type === "think") return <ThinkBlock key={i} text={it.text} done={i < items.length - 1 || !running} />;
                 if (it.type === "tool") return <ToolCard key={i} tool={it} />;
                 if (it.type === "permission") return <PermissionCard key={i} perm={it} decided={resolved[it.id]} onResolve={resolve} />;
                 if (it.type === "error") return <div key={i} className="my-3 rounded-xl border border-danger-500/40 bg-danger-500/10 p-3 text-sm text-danger-400">{it.message}</div>;
@@ -532,6 +591,50 @@ export default function App() {
                   <span className="text-[10px] font-medium">{chatMode === "agent" ? "Agent" : "Chat"}</span>
                 </button>
               )}
+              {backend !== "devin" && chatMode === "agent" && mcpEnabledNames.length > 0 && (
+                <div className="relative">
+                  <div className={`flex h-8 items-center rounded-full transition ${mcpMenuOpen || mcpPick === null || mcpPick.length > 0 ? "bg-amber-500/15 text-amber-500" : "text-muted hover:bg-line/60"}`}>
+                    <button
+                      onClick={() => setMcpPick((p) => (p === null || p.length > 0 ? [] : null))}
+                      title={t("Attiva/disattiva tutti i tool MCP", "Toggle all MCP tools")}
+                      className="flex h-8 items-center gap-1 pl-2 pr-1"
+                    >
+                      <Plug size={16} />
+                      <span className="text-[10px] font-medium">{mcpPick === null ? mcpEnabledNames.length : mcpPick.length}</span>
+                    </button>
+                    <button onClick={() => setMcpMenuOpen((o) => !o)} title={t("Scegli i server MCP", "Pick MCP servers")} className="flex h-8 items-center pr-1.5 opacity-70 hover:opacity-100">
+                      <ChevronDown size={12} />
+                    </button>
+                  </div>
+                  {mcpMenuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setMcpMenuOpen(false)} />
+                      <div className="absolute bottom-10 left-0 z-50 w-56 rounded-xl border border-line bg-surface p-2 shadow-xl">
+                        <div className="mb-1 flex items-center justify-between px-1">
+                          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">MCP</span>
+                          <span className="flex gap-2">
+                            <button className="text-[10px] text-muted transition hover:text-ink" onClick={() => setMcpPick([])}>{t("Nessuno", "None")}</button>
+                            <button className="text-[10px] text-muted transition hover:text-ink" onClick={() => setMcpPick(null)}>{t("Tutti", "All")}</button>
+                          </span>
+                        </div>
+                        {mcpEnabledNames.map((n) => {
+                          const on = mcpPick === null || mcpPick.includes(n);
+                          return (
+                            <button
+                              key={n}
+                              onClick={() => setMcpPick((p) => { const cur = p === null ? [...mcpEnabledNames] : [...p]; return on ? cur.filter((x) => x !== n) : [...cur, n]; })}
+                              className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs text-ink transition hover:bg-line/60"
+                            >
+                              <span className="truncate">{n}</span>
+                              <span className={`ml-2 size-2 shrink-0 rounded-full ${on ? "bg-amber-500" : "bg-line"}`} />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               {(backend === "devin" || chatMode === "agent") && (
                 <button
                   onClick={async () => { const d = await window.forge.pickDir(); if (d) setCwd(d); }}
@@ -562,7 +665,7 @@ export default function App() {
               </button>
               {reasoningLevels.length > 0 && (
                 <button
-                  onClick={() => setReasoning((r) => { const seq = ["", ...reasoningLevels]; return seq[(seq.indexOf(r) + 1) % seq.length]; })}
+                  onClick={() => setReasoning((r) => { const seq = ["", ...reasoningLevels]; const n = seq[(seq.indexOf(r) + 1) % seq.length]; if (curEp) patchSettings({ ...settings, endpoints: settings.endpoints.map((e) => (e.id === curEp.id ? { ...e, reasoningEffort: n || undefined } : e)) }); return n; })}
                   title={t("Ragionamento: {0}", "Reasoning: {0}", reasoning || t("disattivato", "off"))}
                   className={`flex h-8 items-center justify-center gap-1 rounded-full px-2 transition ${reasoning ? "bg-amber-500/15 text-amber-500" : "text-muted hover:bg-line/60"}`}
                 >
@@ -571,6 +674,30 @@ export default function App() {
                 </button>
               )}
               </div>
+              {(usage.inTok + usage.outTok) > 0 && (() => {
+                const tot = usage.inTok + usage.outTok;
+                const pct = usage.ctx > 0 && curEp?.contextLen ? Math.min(usage.ctx / curEp.contextLen, 1) : 0;
+                const C = 2 * Math.PI * 7;
+                return (
+                  <span className="group ml-auto mr-1 flex cursor-default items-center gap-1 text-[10px] font-medium text-muted">
+                    {pct > 0 && (
+                      <svg width="16" height="16" viewBox="0 0 18 18" className="-rotate-90">
+                        <circle cx="9" cy="9" r="7" fill="none" className="stroke-line" strokeWidth="2.5" />
+                        <circle cx="9" cy="9" r="7" fill="none" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} strokeWidth="2.5" className={pct > 0.85 ? "stroke-red-500" : "stroke-amber-500"} />
+                      </svg>
+                    )}
+                    <span className="group-hover:hidden">
+                      {pct > 0 ? `${(pct * 100).toFixed(1)}%` : `${tot >= 1000 ? `${(tot / 1000).toFixed(1)}k` : tot} tok`}
+                    </span>
+                    <span className="hidden group-hover:inline">
+                      {pct > 0
+                        ? `${usage.ctx >= 1000 ? `${(usage.ctx / 1000).toFixed(1)}K` : usage.ctx} / ${(curEp!.contextLen! / 1000).toFixed(1)}K ${t("contesto usato", "context used")}`
+                        : `${tot >= 1000 ? `${(tot / 1000).toFixed(1)}k` : tot} tok`}
+                      {usage.priced ? ` · ~$${usage.cost.toFixed(3)}` : ""}
+                    </span>
+                  </span>
+                );
+              })()}
               {running
                 ? <button className="flex size-8 items-center justify-center rounded-lg bg-ink text-bg transition" onClick={cancel} title={t("Interrompi", "Stop")}><Square size={12} fill="currentColor" /></button>
                 : <button className="flex size-8 items-center justify-center rounded-lg bg-ink text-bg transition disabled:bg-line disabled:text-muted" disabled={!input.trim() && !files.length} onClick={() => send()} title={t("Invia", "Send")}><ArrowUp size={16} strokeWidth={2.5} /></button>}
@@ -581,7 +708,7 @@ export default function App() {
 
       {artifact && <Artifacts artifact={artifact} onClose={() => setArtifact(null)} />}
       {historyOpen && <HistoryDrawer endpoints={endpoints.map((e) => ({ id: e.id, name: e.name || "Untitled" }))} onOpen={openChat} onClose={() => setHistoryOpen(false)} />}
-      {showSettings && <SettingsPanel settings={settings} mcpAvailable={mcpAvailable} mcpSpecs={mcpSpecs} braveKeySet={braveKeySet} onSave={saveSettings} onMcpAdded={(names) => { setMcpAvailable(names); window.forge.getSettings().then((r) => setMcpSpecs(r.mcpSpecs)); }} onClose={() => setShowSettings(false)} />}
+      {showSettings && <SettingsPanel settings={settings} mcpAvailable={mcpAvailable} mcpSpecs={mcpSpecs} braveKeySet={braveKeySet} addEndpoint={addEndpoint} onSave={saveSettings} onMcpAdded={(names) => { setMcpAvailable(names); window.forge.getSettings().then((r) => setMcpSpecs(r.mcpSpecs)); }} onClose={() => { setShowSettings(false); setAddEndpoint(false); }} />}
       {onboarding && <Onboarding settings={settings} onDone={(s) => { setSettings(s); setOnboarding(false); }} />}
     </div>
     </LangContext.Provider>

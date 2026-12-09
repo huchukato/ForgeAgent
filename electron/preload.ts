@@ -4,7 +4,7 @@ import type { Attachment, ChatDeleteArg, ChatEvent, ChatOpenArg, Settings } from
 contextBridge.exposeInMainWorld("forge", {
   getSettings: () => ipcRenderer.invoke("settings:get"),
   setSettings: (s: Settings) => ipcRenderer.invoke("settings:set", s),
-  send: (backend: string, text: string, webSearch?: boolean, attachments?: Attachment[], reasoning?: string, cwd?: string, mode?: string, agent?: boolean) => ipcRenderer.invoke("chat:send", { backend, text, webSearch, attachments, reasoning, cwd, mode, agent }),
+  send: (backend: string, text: string, webSearch?: boolean, attachments?: Attachment[], reasoning?: string, cwd?: string, mode?: string, agent?: boolean, mcpFilter?: string[]) => ipcRenderer.invoke("chat:send", { backend, text, webSearch, attachments, reasoning, cwd, mode, agent, mcpFilter }),
   editMessage: (backend: string, turnIndex: number, text: string, webSearch?: boolean, reasoning?: string, mode?: string, cwd?: string, agent?: boolean) => ipcRenderer.invoke("chat:edit", { backend, turnIndex, text, webSearch, reasoning, mode, cwd, agent }),
   regenerate: (backend: string, webSearch?: boolean, reasoning?: string, mode?: string, cwd?: string, agent?: boolean) => ipcRenderer.invoke("chat:regenerate", { backend, webSearch, reasoning, mode, cwd, agent }),
   cancel: () => ipcRenderer.invoke("chat:cancel"),
@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld("forge", {
   openExternal: (url: string) => ipcRenderer.invoke("external:open", url),
   setBraveKey: (key: string) => ipcRenderer.invoke("secrets:brave:set", key),
   hasBraveKey: () => ipcRenderer.invoke("secrets:brave:has"),
+  fetchModelInfo: (model: string) => ipcRenderer.invoke("endpoints:modelInfo", { model }),
   fetchModels: (baseURL: string, apiKey: string) => ipcRenderer.invoke("endpoints:fetchModels", { baseURL, apiKey }),
   mcpAdd: (spec: { name: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string }) => ipcRenderer.invoke("mcp:add", spec),
   mcpRemove: (name: string) => ipcRenderer.invoke("mcp:remove", name),

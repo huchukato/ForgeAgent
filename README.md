@@ -25,16 +25,19 @@ A desktop chat client with two brains: **Devin CLI over ACP** — the real agent
 
 ## ✨ Features
 
-- 🔌 **MCP tools** — stdio + HTTP servers, config shared with Devin (`~/.config/devin/mcp_config.json`): enable/disable per server, add by command/URL/pasted JSON, remove. Plugins that work in *both* Chat and Agent modes.
+- 🔌 **MCP tools** — stdio + HTTP servers, config shared with Devin (`~/.config/devin/mcp_config.json`): enable/disable per server, add by command/URL/pasted JSON, remove. In Agent mode a composer picker filters which servers' tools are sent (one click for all, chevron for the fine pick) so even small-context models fit.
+- 🧩 **Provider management** — Settings → Providers groups backends by type: Devin CLI, RunPod (add by endpoint ID + Public Endpoint presets), OpenRouter, generic OpenAI-compatible. Fetch auto-detects models, reasoning levels, vision and context length.
+- 📊 **Context & cost** — ring + percentage chip shows live context usage against the model's limit; token counts and per-token cost estimates for priced endpoints.
 - 🔀 **Chat / Agent switch** — Chat = conversation, web search, media analysis. Agent = working folder + approval gates.
 - 📎 **Attachments** — images, video, audio, PDFs (text extraction) and text files rendered inline in bubbles; pastes over 2k chars auto-saved to a file and attached.
 - 🖼️ **Artifacts pane** — `html`/`jsx`/`tsx`/`react`/`svg`/`mermaid`/`markdown` blocks become live previews: React apps, diagrams, rendered documents.
 - ▶️ **Runnable code blocks** — Prism highlighting, language header, copy, one-click Run for python/node/bash (unsandboxed, 15s timeout — your machine, your call).
 - 📝 **Prompt library** — save prompts, trigger with `/` or the composer button, `{{variables}}` open a fill-in form.
-- 🌐 **Web tools** — `web__search` (Brave API, Wikipedia, or hidden-window Google/Bing/DuckDuckGo) + `web__fetch` page reader.
+- 🌐 **Web tools** — `web__search` (Brave API, Wikipedia, or hidden-window Google/Bing/DuckDuckGo), `web__fetch` page reader, and `web__image_search` (Brave Images) so answers can embed pictures inline.
 - 🔐 **Secrets in the Keychain** — API keys stored via Electron `safeStorage` (macOS Keychain / Windows DPAPI / Linux kwallet), never plaintext on disk.
-- 🔄 **Update check** — GitHub releases check on launch, one-click download banner.
-- 🎨 **Theming** — dark/light/system, consistent tokens across chat, artifacts and code blocks.
+- 🔄 **In-app updates** — GitHub releases check on launch; on macOS/Windows/Linux(AppImage) the banner downloads and installs the new version in place (Restart to update), deb/dev builds keep the manual link.
+- 🎨 **Theming** — dark/light/system, consistent tokens across chat, artifacts, terminal cards and code blocks.
+- 🤔 **Reasoning-aware** — per-model reasoning effort selector auto-activates on reasoning models; thinking blocks stream, then collapse.
 
 ## 📥 Download
 

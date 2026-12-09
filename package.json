@@ -1,6 +1,6 @@
 {
   "name": "forgeagent",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "private": true,
   "description": "Agent GUI: Devin CLI (ACP) or your own OpenAI-compatible endpoints, with MCP tools",
   "author": "huchukato",

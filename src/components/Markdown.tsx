@@ -2,6 +2,7 @@ import { Children, cloneElement, isValidElement, useState, type ReactNode } from
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { PrismAsyncLight as SyntaxHighlighter } from "react-syntax-highlighter";
+import { Link2 } from "lucide-react";
 import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { Check, Code2, Copy, Play } from "lucide-react";
 
@@ -24,7 +25,7 @@ function cite(children: ReactNode, citations: Citations): ReactNode[] {
         const url = c.url;
         out.push(
           <sup key={`c${i}-${m.index}`}>
-            <a className="cite" href={url} title={c.title} onClick={(e) => { e.preventDefault(); window.forge.openExternal(url); }}>{m[1]}</a>
+            <a className="cite" href={url} title={c.title} onClick={(e) => { e.preventDefault(); window.forge.openExternal(url); }}><Link2 size={9} strokeWidth={2.5} /></a>
           </sup>
         );
         last = m.index + m[0].length;

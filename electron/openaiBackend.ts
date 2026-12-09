@@ -8,13 +8,15 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Attachment, ChatEvent, Endpoint } from "../src/shared/types.js";
 import { textWithFiles } from "../src/shared/attachments.js";
-import { formatResults, webFetch, webSearch } from "./webSearch.js";
+import { braveImages, formatResults, webFetch, webSearch } from "./webSearch.js";
 import { PDFParse } from "pdf-parse";
 
 const WEB_TOOL_NAME = "web__search";
 const WEB_TOOL: OpenAI.Chat.Completions.ChatCompletionTool = { type: "function", function: { name: WEB_TOOL_NAME, description: "Search the web. Returns numbered results with title, URL and snippet. Cite sources as [n] with their URL.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } };
 const WEB_FETCH_NAME = "web__fetch";
 const WEB_FETCH: OpenAI.Chat.Completions.ChatCompletionTool = { type: "function", function: { name: WEB_FETCH_NAME, description: "Fetch a web page and return its readable text content. Use when the user shares a URL or you need to read a specific page.", parameters: { type: "object", properties: { url: { type: "string", description: "Full URL to fetch" } }, required: ["url"] } } };
+const WEB_IMG_NAME = "web__image_search";
+const WEB_IMG: OpenAI.Chat.Completions.ChatCompletionTool = { type: "function", function: { name: WEB_IMG_NAME, description: "Search the web for images. Returns image URLs — embed the best ones in your answer as markdown ![alt](image_url) when the user asks to see images or when an image helps.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } };
 const INSTALL_TOOL_NAME = "forge_install_mcp";
 const INSTALL_TOOL: OpenAI.Chat.Completions.ChatCompletionTool = { type: "function", function: { name: INSTALL_TOOL_NAME, description: "Install a new MCP server. Takes name, and either command+args (+optional env) for stdio servers, or url for remote HTTP servers. The server is enabled and connected immediately.", parameters: { type: "object", properties: { name: { type: "string" }, command: { type: "string" }, args: { type: "array", items: { type: "string" } }, env: { type: "object" }, url: { type: "string" } }, required: ["name"] } } };
 const SHELL_TOOL_NAME = "shell";
@@ -51,7 +53,7 @@ const runShell = (command: string, cwd: string, timeoutMs: number, env?: Record<
 
 type McpEntry = { name: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string };
 export type McpInstallSpec = { name?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string };
-type SendOpts = { maxIterations: number; gateDestructive: boolean; webSearch: boolean; braveKey: string | null; searchEngine: string; attachments: Attachment[]; reasoning?: string; mode?: "auto" | "smart" | "plan" | "ask"; cwd?: string; agent?: boolean };
+type SendOpts = { maxIterations: number; gateDestructive: boolean; webSearch: boolean; braveKey: string | null; searchEngine: string; attachments: Attachment[]; reasoning?: string; mode?: "auto" | "smart" | "plan" | "ask"; cwd?: string; agent?: boolean; mcpFilter?: string[] };
 
 export class OpenAIBackend {
   private clients = new Map<string, Client>();
@@ -245,12 +247,18 @@ export class OpenAIBackend {
     this.braveKey = opts.braveKey;
     this.engine = opts.searchEngine;
     this.abort = new AbortController();
+    let inTok = 0, outTok = 0, ctxTok = 0;
     const openai = new OpenAI({ baseURL: ep.baseURL, apiKey: ep.apiKey });
     for (let i = 0; i < opts.maxIterations; i++) {
       if (this.abort.signal.aborted) break;
-      const tools = opts.mode === "plan" ? [] : [...this.tools, INSTALL_TOOL, ...(opts.agent ? [SHELL_TOOL] : []), ...(opts.webSearch ? [WEB_TOOL, WEB_FETCH] : [])];
+      const mcpTools = opts.mcpFilter ? this.tools.filter((t) => t.type === "function" && opts.mcpFilter!.some((n) => t.function.name.startsWith(`${n}__`))) : this.tools;
+      const tools = opts.mode === "plan" ? [] : [...(opts.agent ? [...mcpTools, INSTALL_TOOL, SHELL_TOOL] : []), ...(opts.webSearch ? [WEB_TOOL, WEB_FETCH, ...(this.engine === "brave" && this.braveKey ? [WEB_IMG] : [])] : [])];
       const sys: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
-      const sysText = [ep.systemPrompt, opts.cwd ? `Working directory: ${opts.cwd}` : ""].filter(Boolean).join("\n\n");
+      const sysText = [
+        ep.systemPrompt,
+        opts.cwd ? `Working directory: ${opts.cwd}` : "",
+        opts.webSearch ? "You have web__search(query) for web searches, web__fetch(url) to read pages, and web__image_search(query) for images. When the user asks about news, current events, prices, or anything beyond your knowledge, call web__search instead of answering from memory. When the user asks to see images or an image would enrich the answer, call web__image_search and embed the results as markdown ![alt](image_url)." : "",
+      ].filter(Boolean).join("\n\n");
       if (sysText) sys.push({ role: "system", content: sysText });
       if (opts.mode === "plan") sys.push({ role: "system", content: "You are in plan mode. The user wants a plan, not execution. Describe the steps you would take; do not perform actions." });
       const params = {
@@ -259,6 +267,7 @@ export class OpenAIBackend {
         tools: tools.length ? tools : undefined,
         stream: true as const,
         max_tokens: ep.maxTokens ?? 4096,
+        stream_options: { include_usage: true },
       } as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming & { temperature?: number; top_p?: number; reasoning_effort?: string };
       if (ep.temperature !== undefined) params.temperature = ep.temperature;
       if (ep.topP !== undefined) params.top_p = ep.topP;
@@ -297,6 +306,8 @@ export class OpenAIBackend {
       const calls: Record<number, { id: string; name: string; args: string }> = {};
       try {
       for await (const chunk of stream) {
+        const u = (chunk as { usage?: { prompt_tokens?: number; completion_tokens?: number } }).usage;
+        if (u) { inTok += u.prompt_tokens ?? 0; outTok += u.completion_tokens ?? 0; ctxTok = u.prompt_tokens ?? ctxTok; }
         const d = chunk.choices[0]?.delta;
         if (!d) continue;
         const rc = (d as { reasoning_content?: string }).reasoning_content;
@@ -332,6 +343,11 @@ export class OpenAIBackend {
         if (c.name === WEB_TOOL_NAME) {
           this.emit({ type: "tool", id: c.id, name: c.name, status: "running", args: safeJson(c.args) });
           result = await webSearch(String((safeJson(c.args) as { query?: string }).query ?? ""), { engine: this.engine, braveKey: this.braveKey }).then(formatResults, (e: Error) => `error: ${e.message}`);
+        }
+        else if (c.name === WEB_IMG_NAME) {
+          this.emit({ type: "tool", id: c.id, name: c.name, status: "running", args: safeJson(c.args) });
+          result = await braveImages(String((safeJson(c.args) as { query?: string }).query ?? ""), this.braveKey ?? "")
+            .then((rs) => rs.length ? rs.map((r, i) => `[${i + 1}] ${r.title}\nimage: ${r.url}\npage: ${r.page}`).join("\n\n") : "nessun risultato", (e: Error) => `error: ${e.message}`);
         }
         else if (c.name === WEB_FETCH_NAME) {
           this.emit({ type: "tool", id: c.id, name: c.name, status: "running", args: safeJson(c.args) });
@@ -373,7 +389,7 @@ export class OpenAIBackend {
       }
     }
     this.abort = null;
-    this.emit({ type: "usage", model: ep.model });
+    this.emit({ type: "usage", model: ep.model, inTok, outTok, ctx: ctxTok });
     this.emit({ type: "done" });
   }
 

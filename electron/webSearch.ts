@@ -31,6 +31,19 @@ async function brave(query: string, key: string, max: number): Promise<SearchRes
   return (data.web?.results ?? []).slice(0, max).map((r) => ({ title: clean(r.title), url: r.url, snippet: clean(r.description ?? "") }));
 }
 
+export type ImageResult = { title: string; url: string; page: string };
+
+export async function braveImages(query: string, key: string, max = 6): Promise<ImageResult[]> {
+  const q = new URLSearchParams({ q: query, count: String(max) });
+  const res = await net.fetch(`https://api.search.brave.com/res/v1/images/search?${q}`, {
+    headers: { Accept: "application/json", "X-Subscription-Token": key },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error(`brave images HTTP ${res.status}`);
+  const data = (await res.json()) as { results?: { title?: string; url?: string; thumbnail?: { src?: string }; properties?: { url?: string } }[] };
+  return (data.results ?? []).slice(0, max).map((r) => ({ title: clean(r.title ?? ""), url: r.properties?.url ?? r.thumbnail?.src ?? "", page: r.url ?? "" })).filter((r) => r.url);
+}
+
 type WikiPage = { title: string; fullurl: string; extract?: string; index?: number };
 
 async function wiki(lang: string, query: string, max: number): Promise<SearchResult[]> {

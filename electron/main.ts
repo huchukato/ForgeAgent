@@ -13,7 +13,7 @@ import { spawn, execFile, spawnSync } from "child_process";
 
 const SETTINGS_PATH = path.join(app.getPath("userData"), "settings.json");
 
-const DEFAULT_SETTINGS: Settings = { endpoints: [], mcpServers: [], maxIterations: 12, gateDestructive: true, webSearch: true, searchEngine: "google", theme: "system", prompts: SEED_PROMPTS };
+const DEFAULT_SETTINGS: Settings = { endpoints: [], mcpServers: [], maxIterations: 12, gateDestructive: true, webSearch: false, searchEngine: "google", theme: "system", prompts: SEED_PROMPTS };
 
 const loadSettings = (): Settings => {
   let s: Settings;
@@ -244,6 +244,17 @@ ipcMain.handle("settings:set", (_e, s: Settings) => { saveSettings(s); return tr
 ipcMain.handle("secrets:brave:set", (_e, key: string) => { writeSecret("braveKey", key); return true; });
 ipcMain.handle("secrets:brave:has", () => !!readSecret("braveKey"));
 
+ipcMain.handle("endpoints:modelInfo", async (_e, args: { model: string }) => {
+  try {
+    const res = await net.fetch(`https://huggingface.co/${args.model}/raw/main/config.json`, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const cfg = await res.json() as Record<string, unknown>;
+    const textCfg = (cfg.text_config ?? cfg) as Record<string, unknown>;
+    const ctx = Number(textCfg.max_position_embeddings ?? textCfg.model_max_length ?? cfg.max_position_embeddings) || null;
+    return { ok: true, contextLen: ctx };
+  } catch (e) { return { ok: false, error: String((e as Error).message) }; }
+});
+
 ipcMain.handle("endpoints:fetchModels", async (_e, args: { baseURL: string; apiKey: string }) => {
   try {
     const res = await net.fetch(`${args.baseURL.replace(/\/$/, "")}/models`, {
@@ -260,7 +271,7 @@ ipcMain.handle("endpoints:fetchModels", async (_e, args: { baseURL: string; apiK
   }
 });
 
-const runEndpoint = async (backendId: string, fn: (ep: Endpoint, opts: { maxIterations: number; gateDestructive: boolean; webSearch: boolean; braveKey: string | null; searchEngine: string; attachments: Attachment[]; reasoning?: string; mode?: "auto" | "smart" | "plan" | "ask"; cwd?: string; agent?: boolean }) => Promise<void>, args: { webSearch?: boolean; reasoning?: string; mode?: string; cwd?: string; agent?: boolean }) => {
+const runEndpoint = async (backendId: string, fn: (ep: Endpoint, opts: { maxIterations: number; gateDestructive: boolean; webSearch: boolean; braveKey: string | null; searchEngine: string; attachments: Attachment[]; reasoning?: string; mode?: "auto" | "smart" | "plan" | "ask"; cwd?: string; agent?: boolean; mcpFilter?: string[] }) => Promise<void>, args: { webSearch?: boolean; reasoning?: string; mode?: string; cwd?: string; agent?: boolean; mcpFilter?: string[] }) => {
   const settings = loadSettings();
   const ep = settings.endpoints.find((e: Endpoint) => e.id === backendId && e.enabled);
   if (!ep) throw new Error(`endpoint ${backendId} not found or disabled`);
@@ -268,7 +279,7 @@ const runEndpoint = async (backendId: string, fn: (ep: Endpoint, opts: { maxIter
   openai.shellEnv = await getShellEnv();
   await openai.reconcile(enabledMcpEntries(settings), dir);
   try {
-    await fn(ep, { maxIterations: settings.maxIterations, gateDestructive: settings.gateDestructive, webSearch: args.webSearch ?? settings.webSearch, braveKey: readSecret("braveKey"), searchEngine: settings.searchEngine, attachments: [], reasoning: args.reasoning, mode: (args.mode ?? (settings.gateDestructive ? "smart" : "auto")) as "auto" | "smart" | "plan" | "ask", cwd: dir, agent: args.agent });
+    await fn(ep, { maxIterations: settings.maxIterations, gateDestructive: settings.gateDestructive, webSearch: args.webSearch ?? settings.webSearch, braveKey: readSecret("braveKey"), searchEngine: settings.searchEngine, attachments: [], reasoning: args.reasoning, mode: (args.mode ?? (settings.gateDestructive ? "smart" : "auto")) as "auto" | "smart" | "plan" | "ask", cwd: dir, agent: args.agent, mcpFilter: args.mcpFilter });
   } finally {
     const messages = openai.getTranscript();
     if (messages.length) {
@@ -283,7 +294,7 @@ const runEndpoint = async (backendId: string, fn: (ep: Endpoint, opts: { maxIter
   }
 };
 
-ipcMain.handle("chat:send", async (_e, args: { backend: BackendId; text: string; cwd?: string; webSearch?: boolean; attachments?: Attachment[]; reasoning?: string; mode?: string; agent?: boolean }) => {
+ipcMain.handle("chat:send", async (_e, args: { backend: BackendId; text: string; cwd?: string; webSearch?: boolean; attachments?: Attachment[]; reasoning?: string; mode?: string; agent?: boolean; mcpFilter?: string[] }) => {
   if (busy) return { ok: false, error: "busy" };
   busy = true;
   try {
@@ -419,7 +430,9 @@ ipcMain.handle("dialog:pickDir", async () => {
 });
 ipcMain.handle("chats:list", async () => {
   let devinSessions: Awaited<ReturnType<typeof devin.listSessions>> = [];
-  try { devinSessions = await devin.listSessions(); } catch { /* devin acp unavailable */ }
+  if (loadSettings().devinEnabled !== false) {
+    try { devinSessions = await devin.listSessions(); } catch { /* devin acp unavailable */ }
+  }
   devinSessions.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   return { devin: devinSessions, local: chatStore.list() };
 });
