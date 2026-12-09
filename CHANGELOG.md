@@ -3,6 +3,14 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.1.2]
+
+### Added
+- **In-app auto-update** — the update banner now downloads and installs the new version in place ("Update" → progress → "Restart to update") via electron-updater. macOS uses the new zip artifact, Windows uses the NSIS installer, Linux AppImage updates itself; deb installs and dev builds keep the manual download link. Falls back to manual download if the update channel is unavailable.
+
+### Changed
+- **New app icon** — rounded Big Sur squircle across platforms (icns, ico, png).
+
 ## [0.1.1]
 
 ### Added
