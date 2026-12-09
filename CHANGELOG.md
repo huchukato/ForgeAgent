@@ -3,6 +3,12 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.1.3]
+
+### Fixed
+- macOS builds are now ad-hoc signed (`codesign -` in afterPack): first launch shows the normal "downloaded from the internet" warning instead of "damaged, move to trash", and the auto-updater's signature validation can pass.
+- Update banner shows the updater error message and no longer hides "Restart to update" after a completed download.
+
 ## [0.1.2]
 
 ### Added
