@@ -84,6 +84,9 @@
         "repo": "ForgeAgent"
       }
     ],
-    "afterPack": "build/afterPack.js"
+    "afterPack": "build/afterPack.js",
+    "deb": {
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    }
   }
 }
