@@ -537,7 +537,7 @@ export function Settings({ settings, mcpAvailable, mcpSpecs, braveKeySet, addEnd
           <div className="flex flex-1 flex-col overflow-y-auto p-5">{cat === "prompts" || cat === "endpoints" ? <div className="min-h-0 flex-1">{body[cat]}</div> : body[cat]}</div>
           <div className="flex justify-end gap-2 border-t border-line p-3">
             <button className="rounded-lg border border-line px-4 py-2 hover:bg-line/50" onClick={onClose}>{t("Annulla", "Cancel")}</button>
-            <button className="rounded-lg bg-amber-500 px-4 py-2 font-semibold text-amber-950 hover:bg-amber-400" onClick={() => onSave(s, brave.trim())}>{t("Salva", "Save")}</button>
+            <button className="rounded-lg bg-amber-500 px-4 py-2 font-semibold text-amber-950 hover:bg-amber-400" onClick={() => onSave({ ...s, endpoints: s.endpoints.filter((e) => e.name || e.baseURL || e.model || e.apiKey) }, brave.trim())}>{t("Salva", "Save")}</button>
           </div>
         </div>
       </div>

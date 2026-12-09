@@ -3,6 +3,11 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.1]
+
+### Fixed
+- **Empty endpoint entries** — opening Settings via "add endpoint" appended a blank card that was saved as an empty OpenAI-compatible endpoint; fully-empty endpoint cards are now dropped on save.
+
 ## [0.2.0]
 
 ### Added
