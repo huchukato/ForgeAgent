@@ -3,6 +3,11 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.2]
+
+### Fixed
+- **Composer freeze during Devin agent runs** — ACP events (one per token plus tool-call updates) each triggered a full chat re-render and a smooth-scroll restart; events are now batched per animation frame with text-chunk coalescing, and scrolling is instant. Typing stays responsive while the agent works.
+
 ## [0.2.1]
 
 ### Fixed

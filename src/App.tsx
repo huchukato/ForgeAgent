@@ -112,8 +112,11 @@ export default function App() {
     setPromptMenuOpen(false);
   }, [backend, running]);
 
+  const eventQueue = useRef<ChatEvent[]>([]);
+  const flushPending = useRef(false);
+
   useEffect(() => {
-    return window.forge.onEvent((e) => {
+    const apply = (e: ChatEvent) => {
       if (e.type === "text") {
         setItems((prev) => {
           const last = prev[prev.length - 1];
@@ -148,10 +151,24 @@ export default function App() {
         }
         setItems((p) => [...p, { kind: "event", ...e }]);
       }
+    };
+    return window.forge.onEvent((e) => {
+      const q = eventQueue.current;
+      const last = q[q.length - 1];
+      if ((e.type === "text" || e.type === "user" || e.type === "think") && last?.type === e.type && "text" in last)
+        last.text += e.text;
+      else q.push(e);
+      if (flushPending.current) return;
+      flushPending.current = true;
+      requestAnimationFrame(() => {
+        flushPending.current = false;
+        const evs = eventQueue.current.splice(0);
+        for (const ev of evs) apply(ev);
+      });
     });
   }, []);
 
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [items]);
+  useEffect(() => { bottom.current?.scrollIntoView(); }, [items]);
 
   const patchSettings = (ns: Settings) => { setSettings(ns); void window.forge.setSettings(ns); };
   const endpoints = settings.endpoints.filter((e: Endpoint) => e.enabled);
