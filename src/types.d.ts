@@ -16,7 +16,10 @@ declare global {
       setDevinConfig: (configId: string, value: string) => Promise<void>;
       savePastedText: (text: string) => Promise<{ ok: true; path: string; name: string } | { ok: false; error: string }>;
       runCode: (bin: string, code: string) => Promise<{ ok: boolean; text: string }>;
-      checkUpdates: () => Promise<{ upToDate?: boolean; current?: string; latest?: string; releaseUrl?: string; downloadUrl?: string; notes?: string; error?: string }>;
+      checkUpdates: () => Promise<{ upToDate?: boolean; auto?: boolean; current?: string; latest?: string; releaseUrl?: string; downloadUrl?: string; notes?: string; error?: string }>;
+      downloadUpdate: () => Promise<{ ok: boolean; error?: string }>;
+      installUpdate: () => Promise<void>;
+      onUpdateEvent: (cb: (e: { type: string; percent?: number; error?: string }) => void) => () => void;
       getShellEnv: () => Promise<Record<string, string>>;
       pickDir: () => Promise<string | null>;
       reset: () => Promise<void>;

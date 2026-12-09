@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, net, safeStorage, shell } from "electron";
+import { autoUpdater } from "electron-updater";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -131,7 +132,7 @@ ipcMain.handle("mcp:remove", async (_e, name: string) => {
   return { ok: true, mcpAvailable: Object.keys(readMcpServers()) };
 });
 
-ipcMain.handle("update:check", async () => {
+const manualUpdateCheck = async () => {
   try {
     const res = await net.fetch("https://api.github.com/repos/huchukato/ForgeAgent/releases/latest", {
       headers: { "User-Agent": "ForgeAgent" },
@@ -156,7 +157,30 @@ ipcMain.handle("update:check", async () => {
   } catch (e) {
     return { error: String(e) };
   }
+};
+
+autoUpdater.autoDownload = false;
+autoUpdater.on("download-progress", (p) => win?.webContents.send("update:event", { type: "progress", percent: Math.round(p.percent) }));
+autoUpdater.on("update-downloaded", () => win?.webContents.send("update:event", { type: "downloaded" }));
+autoUpdater.on("error", (e) => win?.webContents.send("update:event", { type: "error", error: String(e?.message ?? e) }));
+
+ipcMain.handle("update:check", async () => {
+  const manual = await manualUpdateCheck();
+  const canAuto = app.isPackaged && (process.platform !== "linux" || !!process.env.APPIMAGE);
+  if (!canAuto || manual.upToDate || manual.error) return manual;
+  try {
+    const r = await autoUpdater.checkForUpdates();
+    return r ? { ...manual, auto: true } : manual;
+  } catch {
+    return manual;
+  }
 });
+
+ipcMain.handle("update:download", async () => {
+  try { await autoUpdater.downloadUpdate(); return { ok: true }; }
+  catch (e) { return { ok: false, error: String(e) }; }
+});
+ipcMain.handle("update:install", () => { autoUpdater.quitAndInstall(); });
 
 ipcMain.handle("shellenv:get", () => getShellEnv());
 ipcMain.handle("mcp:status", () => openai.mcpStatus());

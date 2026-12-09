@@ -52,7 +52,7 @@ export default function App() {
   const [promptMenuOpen, setPromptMenuOpen] = useState(false);
   const [devinMode, setDevinMode] = useState<{ current: string; options: { value: string; name: string }[] } | null>(null);
   const [devinThinking, setDevinThinking] = useState<{ current: string; options: { value: string; name: string }[] } | null>(null);
-  const [update, setUpdate] = useState<{ latest?: string; releaseUrl?: string; downloadUrl?: string } | null>(null);
+  const [update, setUpdate] = useState<{ latest?: string; releaseUrl?: string; downloadUrl?: string; auto?: boolean; phase?: "ready" | "downloading" | "done"; percent?: number } | null>(null);
   const [devinStatus, setDevinStatus] = useState<{ installed: boolean; authed: boolean } | null>(null);
   const [onboarding, setOnboarding] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
@@ -75,7 +75,12 @@ export default function App() {
   useEffect(() => {
     window.forge.getSettings().then((r) => { setSettings(r.settings); setMcpAvailable(r.mcpAvailable); setMcpSpecs(r.mcpSpecs); setOnboarding(!r.settings.onboarded); });
     window.forge.hasBraveKey().then(setBraveKeySet);
-    window.forge.checkUpdates().then((r) => { if (!r.error && !r.upToDate) setUpdate(r); }).catch(() => {});
+    window.forge.checkUpdates().then((r) => { if (!r.error && !r.upToDate) setUpdate({ ...r, phase: "ready" }); }).catch(() => {});
+    window.forge.onUpdateEvent?.((e) => {
+      if (e.type === "progress") setUpdate((u) => u && { ...u, phase: "downloading", percent: e.percent });
+      else if (e.type === "downloaded") setUpdate((u) => u && { ...u, phase: "done" });
+      else if (e.type === "error") setUpdate((u) => u && { ...u, phase: "ready", auto: false });
+    });
     window.forge.devinStatus().then(setDevinStatus).catch(() => {});
     if (backend === "devin") window.forge.devinConfig().then((c) => { setDevinModel(c?.model ?? null); setDevinMode(c?.mode ?? null); setDevinThinking(c?.thinking ?? null); });
   }, []);
@@ -390,7 +395,14 @@ export default function App() {
         {update && (
           <div className="flex items-center justify-center gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs">
             <span>{t("ForgeAgent v{0} disponibile", "ForgeAgent v{0} is available", update.latest ?? "")}</span>
-            {update.downloadUrl && <button className="font-semibold text-amber-500 hover:underline" onClick={() => window.forge.openExternal(update.downloadUrl!)}>{t("Scarica", "Download")}</button>}
+            {update.phase === "done" ? (
+              <button className="font-semibold text-amber-500 hover:underline" onClick={() => window.forge.installUpdate()}>{t("Riavvia per aggiornare", "Restart to update")}</button>
+            ) : update.auto ? (
+              update.phase === "downloading" ? <span>{update.percent ?? 0}%</span>
+              : <button className="font-semibold text-amber-500 hover:underline" onClick={() => { setUpdate({ ...update, phase: "downloading", percent: 0 }); window.forge.downloadUpdate(); }}>{t("Aggiorna", "Update")}</button>
+            ) : update.downloadUrl ? (
+              <button className="font-semibold text-amber-500 hover:underline" onClick={() => window.forge.openExternal(update.downloadUrl!)}>{t("Scarica", "Download")}</button>
+            ) : null}
             <button className="text-muted hover:text-ink hover:underline" onClick={() => window.forge.openExternal(update.releaseUrl ?? "")}>{t("Dettagli", "Details")}</button>
             <button className="text-muted hover:text-ink" onClick={() => setUpdate(null)}><X size={12} /></button>
           </div>

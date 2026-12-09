@@ -1,6 +1,6 @@
 {
   "name": "forgeagent",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Agent GUI: Devin CLI (ACP) or your own OpenAI-compatible endpoints, with MCP tools",
   "author": "huchukato",
@@ -18,6 +18,7 @@
     "@types/react-syntax-highlighter": "^15.5.13",
     "@zed-industries/agent-client-protocol": "^0.4.5",
     "clsx": "^2.1.1",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^1.51.0",
     "openai": "^5.0.0",
     "pdf-parse": "^2.4.5",
@@ -53,7 +54,8 @@
     "mac": {
       "category": "public.app-category.productivity",
       "target": [
-        "dmg"
+        "dmg",
+        "zip"
       ],
       "icon": "img/icon.icns"
     },
@@ -74,6 +76,13 @@
       ],
       "category": "Utility",
       "maintainer": "huchukato <noreply@github.com>"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "huchukato",
+        "repo": "ForgeAgent"
+      }
+    ]
   }
 }
