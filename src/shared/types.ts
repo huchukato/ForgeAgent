@@ -4,7 +4,7 @@ export type ChatEvent =
   | { type: "user"; text: string }
   | { type: "tool"; id: string; name: string; status: string; args?: unknown; result?: string }
   | { type: "permission"; id: string; title: string; options: { optionId: string; name: string; kind: string }[] }
-  | { type: "usage"; cost?: number; model: string; inTok?: number; outTok?: number; ctx?: number }
+  | { type: "usage"; cost?: number; model: string; inTok?: number; outTok?: number; ctx?: number; priceIn?: number; priceOut?: number }
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -37,6 +37,8 @@ export type Endpoint = {
   reasoningLevels?: string[];
   systemPrompt?: string;
   vision?: boolean;
+  priceIn?: number;
+  priceOut?: number;
 };
 
 export type Settings = {

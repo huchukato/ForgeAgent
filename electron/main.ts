@@ -251,7 +251,23 @@ ipcMain.handle("endpoints:modelInfo", async (_e, args: { model: string }) => {
     const cfg = await res.json() as Record<string, unknown>;
     const textCfg = (cfg.text_config ?? cfg) as Record<string, unknown>;
     const ctx = Number(textCfg.max_position_embeddings ?? textCfg.model_max_length ?? cfg.max_position_embeddings) || null;
-    return { ok: true, contextLen: ctx };
+    const archs = (cfg.architectures ?? []) as string[];
+    const vision = !!cfg.vision_config || archs.some((a) => /ForConditionalGeneration|Vision/i.test(a));
+    return { ok: true, contextLen: ctx, vision };
+  } catch (e) { return { ok: false, error: String((e as Error).message) }; }
+});
+
+ipcMain.handle("endpoints:billing", async (_e, args: { baseURL: string; apiKey: string }) => {
+  try {
+    const id = args.baseURL.match(/api\.runpod\.ai\/v2\/([a-z0-9-]+)\//i)?.[1];
+    if (!id) return { ok: false, error: "not a runpod endpoint" };
+    const res = await net.fetch(`https://api.runpod.io/v2/billing/serverless?serverlessId=${id}&bucketSize=day&lastN=1`, {
+      headers: { Authorization: `Bearer ${args.apiKey}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const j = await res.json() as { metadata?: { totals?: { totalAmount?: number } } };
+    return { ok: true, total: j.metadata?.totals?.totalAmount ?? 0 };
   } catch (e) { return { ok: false, error: String((e as Error).message) }; }
 });
 

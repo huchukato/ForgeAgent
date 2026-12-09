@@ -45,6 +45,7 @@ export default function App() {
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const [usage, setUsage] = useState({ inTok: 0, outTok: 0, cost: 0, priced: false, ctx: 0 });
+  const [todayCost, setTodayCost] = useState<number | null>(null);
   const mcpEnabledNames = Object.keys(mcpSpecs).filter((n) => settings.mcpServers.includes(n));
   const [showSettings, setShowSettings] = useState(false);
   const [addEndpoint, setAddEndpoint] = useState(false);
@@ -135,7 +136,7 @@ export default function App() {
         setRunning(false);
         if (e.type === "error") setItems((p) => [...p, { kind: "event", ...e }]);
       } else if (e.type === "usage") {
-        const p = PRICES[e.model];
+        const p = e.priceIn != null ? { in: e.priceIn, out: e.priceOut ?? e.priceIn } : PRICES[e.model];
         setUsage((u) => ({ inTok: u.inTok + (e.inTok ?? 0), outTok: u.outTok + (e.outTok ?? 0), cost: u.cost + (p ? ((e.inTok ?? 0) * p.in + (e.outTok ?? 0) * p.out) / 1e6 : 0), priced: u.priced || !!p, ctx: e.ctx ?? u.ctx }));
       } else {
         if (e.type === "tool" && e.name === "web__search" && e.result) {
@@ -170,8 +171,12 @@ export default function App() {
   useEffect(() => {
     const lv = curEp?.reasoningLevels ?? [];
     setReasoning(lv.length ? (curEp!.reasoningEffort && lv.includes(curEp!.reasoningEffort) ? curEp!.reasoningEffort : lv.includes("medium") ? "medium" : lv[0]) : "");
-  }, [backend, curEp?.id]);
+  }, [backend, curEp?.id, curEp?.reasoningLevels?.join(",")]);
   const current = backend === "devin" ? "Devin" : curEp?.name ?? "Devin";
+  useEffect(() => {
+    if (!curEp?.baseURL.match(/api\.runpod\.ai\/v2\//i) || !curEp.apiKey) { setTodayCost(null); return; }
+    void window.forge.fetchBilling(curEp.baseURL, curEp.apiKey).then((r) => setTodayCost(r.ok ? r.total : null)).catch(() => {});
+  }, [curEp?.id, running]);
 
   const send = async (override?: string) => {
     const text = (override ?? input).trim();
@@ -445,6 +450,12 @@ export default function App() {
             )}
           </div>
           <div className="flex items-center gap-1">
+            {usage.priced && usage.cost > 0 && (
+              <span className="mr-1 rounded-lg border border-line px-2 py-0.5 text-[11px] tabular-nums text-muted" title={t("Costo stimato della sessione", "Estimated session cost")}>~${usage.cost.toFixed(3)}</span>
+            )}
+            {todayCost != null && (
+              <span className="mr-1 rounded-lg border border-line px-2 py-0.5 text-[11px] tabular-nums text-muted" title={t("Spesa fatturata oggi su questo endpoint (worker-time RunPod)", "Today's billed spend on this endpoint (RunPod worker-time)")}>{t("oggi", "today")} ${todayCost.toFixed(2)}</span>
+            )}
             <button className={iconBtn} onClick={() => setArtifact(artifact ? null : artifact)} title="Artifacts" disabled={!artifact}>
               <PanelRight size={17} />
             </button>

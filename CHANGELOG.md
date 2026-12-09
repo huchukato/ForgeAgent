@@ -17,6 +17,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - **Sidebar toggles** — every backend entry has an on/off switch (dimmed when off); the `+` button opens Settings → Providers with a blank endpoint.
 - **Streaming thinking** — the Thinking block auto-scrolls while writing and collapses itself when the answer starts.
 - **Citation pills** — sources render as link-icon chips instead of bracketed numbers.
+- **Cost & spend** — optional $/Mtok in-out prices per endpoint enable a `~$X` session-cost chip in the header; RunPod endpoints also show `oggi $X` — today's *billed* worker spend read from the RunPod billing API with the endpoint's own key.
+- **Vision auto-detect** — Fetch now reads the HF `config.json` and enables the vision checkbox for multimodal models (e.g. Qwen3.8-27B).
 
 ### Changed
 - **Chat mode no longer sends MCP tool schemas** — chat requests carry only web tools; Agent mode sends MCP + install + shell. Fixes context-overflow 400s on small endpoints and shrinks every prompt.
@@ -25,7 +27,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 - Fetch results (`models`/`reasoningLevels`/`contextLen`) were clobbered by a stale-state write from the async model-info call.
-- Reasoning selector silently reset to off on every message send.
+- Reasoning selector silently reset to off on every message send, and did not pick its default when levels arrived via Fetch after the endpoint was already selected.
+- Generic endpoints never rendered under the OpenAI Compatible provider.
+- Web-search default toggle label didn't explain it controls the composer's default state.
 
 ## [0.1.3]
 

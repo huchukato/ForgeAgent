@@ -15,7 +15,7 @@ const caps = (model: string): Partial<Endpoint> => {
   const out: Partial<Endpoint> = {};
   if (m.includes("kimi")) { out.reasoningLevels = ["low", "high", "max"]; out.vision = true; }
   else if (/qwen3|deepseek|gpt-oss|glm|o1|o3/.test(m)) out.reasoningLevels = ["low", "medium", "high"];
-  if (/-vl|vision|llava/.test(m)) out.vision = true;
+  if (/-vl|vision|llava|qwen3\.8/.test(m)) out.vision = true;
   return out;
 };
 const input = "w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-amber-500";
@@ -136,7 +136,7 @@ export function Settings({ settings, mcpAvailable, mcpSpecs, braveKeySet, addEnd
                     const c = caps(r.models.length === 1 ? r.models[0] : e.model);
                     setEp(i, { models: r.models, ...(r.models.length === 1 ? { model: r.models[0] } : {}), reasoningLevels: e.reasoningLevels ?? c.reasoningLevels, vision: e.vision ?? c.vision });
                     window.forge.fetchModelInfo?.(r.models.length === 1 ? r.models[0] : e.model).then((mi) => {
-                      if (mi.ok && mi.contextLen && !e.contextLen) setEp(i, { contextLen: mi.contextLen });
+                      if (mi.ok) { const p: Partial<Endpoint> = {}; if (mi.contextLen && !e.contextLen) p.contextLen = mi.contextLen; if (mi.vision && e.vision === undefined) p.vision = true; if (Object.keys(p).length) setEp(i, p); }
                     }).catch(() => {});
                   } else {
                     setModelFetch((m) => ({ ...m, [e.id]: { error: r.error } }));
@@ -164,6 +164,14 @@ export function Settings({ settings, mcpAvailable, mcpSpecs, braveKeySet, addEnd
               <label className="col-span-2 flex flex-col gap-1 text-xs text-muted">Context length
                 <input type="number" min={1} className={input} placeholder={t("auto da Fetch", "auto from Fetch")} value={e.contextLen ?? ""} onChange={(ev) => setEp(i, { contextLen: ev.target.value === "" ? undefined : Number(ev.target.value) })} />
                 <span>{t("Contesto massimo del modello (informativo).", "Model's maximum context (informative).")}</span>
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-muted">{t("Prezzo $/Mtok in", "Price $/Mtok in")}
+                <input type="number" step="any" min={0} className={input} placeholder="—" value={e.priceIn ?? ""} onChange={(ev) => setEp(i, { priceIn: ev.target.value === "" ? undefined : Number(ev.target.value) })} />
+                <span>{t("Costo input per milione di token — attiva il chip $ in header.", "Input cost per million tokens — enables the $ chip in the header.")}</span>
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-muted">{t("Prezzo $/Mtok out", "Price $/Mtok out")}
+                <input type="number" step="any" min={0} className={input} placeholder={t("= input", "= input")} value={e.priceOut ?? ""} onChange={(ev) => setEp(i, { priceOut: ev.target.value === "" ? undefined : Number(ev.target.value) })} />
+                <span>{t("Se vuoto usa il prezzo input.", "Falls back to the input price when empty.")}</span>
               </label>
               <label className="col-span-2 flex flex-col gap-1 text-xs text-muted">Temperature
                 <input type="number" step={0.1} min={0} max={2} className={input} placeholder="default" value={e.temperature ?? ""} onChange={(ev) => setEp(i, { temperature: ev.target.value === "" ? undefined : Number(ev.target.value) })} />
@@ -507,7 +515,8 @@ export function Settings({ settings, mcpAvailable, mcpSpecs, braveKeySet, addEnd
       ) : (
         <span className="text-xs text-muted">{t("Gratis. Cerca su {0} in una finestra nascosta in-app — nessuna chiave API.", "Free. Searches {0} in a hidden in-app window — no API key.", ({ google: "google.com", bing: "bing.com", ddg: "duckduckgo.com" } as Record<string, string>)[s.searchEngine] ?? s.searchEngine)}</span>
       )}
-      <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" className="accent-amber-500" checked={s.webSearch} onChange={(e) => setS({ ...s, webSearch: e.target.checked })} /> {t("Ricerca web per gli endpoint", "Web search for endpoints")}</label>
+      <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" className="accent-amber-500" checked={s.webSearch} onChange={(e) => setS({ ...s, webSearch: e.target.checked })} /> {t("Ricerca web attiva di default", "Web search on by default")}</label>
+      <p className="mt-1 text-xs text-muted">{t("Il tasto 🌐 nel composer parte acceso per ogni chat — puoi spegnerlo per la singola richiesta.", "The 🌐 button in the composer starts on for every chat — you can turn it off per request.")}</p>
     </>
   );
 

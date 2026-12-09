@@ -389,7 +389,7 @@ export class OpenAIBackend {
       }
     }
     this.abort = null;
-    this.emit({ type: "usage", model: ep.model, inTok, outTok, ctx: ctxTok });
+    this.emit({ type: "usage", model: ep.model, inTok, outTok, ctx: ctxTok, priceIn: ep.priceIn, priceOut: ep.priceOut });
     this.emit({ type: "done" });
   }
 

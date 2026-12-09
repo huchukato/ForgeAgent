@@ -27,7 +27,8 @@ declare global {
       openExternal: (url: string) => Promise<void>;
       setBraveKey: (key: string) => Promise<boolean>;
       hasBraveKey: () => Promise<boolean>;
-      fetchModelInfo: (model: string) => Promise<{ ok: true; contextLen: number | null } | { ok: false; error: string }>;
+      fetchModelInfo: (model: string) => Promise<{ ok: true; contextLen: number | null; vision?: boolean } | { ok: false; error: string }>;
+      fetchBilling: (baseURL: string, apiKey: string) => Promise<{ ok: true; total: number } | { ok: false; error: string }>;
       fetchModels: (baseURL: string, apiKey: string) => Promise<{ ok: true; models: string[] } | { ok: false; error: string }>;
       mcpAdd: (spec: { name: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string }) => Promise<{ ok: true; mcpAvailable: string[] } | { ok: false; error: string }>;
       mcpRemove: (name: string) => Promise<{ ok: true; mcpAvailable: string[] } | { ok: false; error: string }>;

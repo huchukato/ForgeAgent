@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("forge", {
   setBraveKey: (key: string) => ipcRenderer.invoke("secrets:brave:set", key),
   hasBraveKey: () => ipcRenderer.invoke("secrets:brave:has"),
   fetchModelInfo: (model: string) => ipcRenderer.invoke("endpoints:modelInfo", { model }),
+  fetchBilling: (baseURL: string, apiKey: string) => ipcRenderer.invoke("endpoints:billing", { baseURL, apiKey }),
   fetchModels: (baseURL: string, apiKey: string) => ipcRenderer.invoke("endpoints:fetchModels", { baseURL, apiKey }),
   mcpAdd: (spec: { name: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string }) => ipcRenderer.invoke("mcp:add", spec),
   mcpRemove: (name: string) => ipcRenderer.invoke("mcp:remove", name),
