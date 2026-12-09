@@ -161,20 +161,57 @@ const manualUpdateCheck = async () => {
 
 autoUpdater.autoDownload = false;
 const updLog = (m: string) => { try { fs.appendFileSync(path.join(app.getPath("userData"), "updater.log"), `${new Date().toISOString()} ${m}\n`); } catch {} };
+const updT = (it: string, en: string) => (app.getLocale().toLowerCase().startsWith("it") ? it : en);
+const updBox = (title: string, version: string, detail: string, ok: string) =>
+  win ? dialog.showMessageBox(win, {
+    type: "info",
+    title,
+    message: `ForgeAgent v${version} ${updT("disponibile", "available")}`,
+    detail,
+    buttons: [ok, updT("Più tardi", "Later")],
+    defaultId: 0,
+    cancelId: 1,
+  }) : Promise.resolve({ response: 1 });
+
 autoUpdater.on("download-progress", (p) => win?.webContents.send("update:event", { type: "progress", percent: Math.round(p.percent) }));
-autoUpdater.on("update-downloaded", (i) => { updLog(`downloaded ${i?.version}`); win?.webContents.send("update:event", { type: "downloaded" }); });
+autoUpdater.on("update-downloaded", async (i) => {
+  updLog(`downloaded ${i?.version}`);
+  win?.webContents.send("update:event", { type: "downloaded" });
+  const { response } = await updBox(
+    updT("Aggiornamento pronto", "Update ready"), i?.version ?? "",
+    updT("Riavvia l'app per applicare l'aggiornamento.", "Restart the app to apply the update."),
+    updT("Riavvia ora", "Restart now"));
+  if (response === 0) autoUpdater.quitAndInstall();
+});
 autoUpdater.on("error", (e) => { updLog(`error: ${e?.stack ?? e}`); win?.webContents.send("update:event", { type: "error", error: String(e?.message ?? e) }); });
 
 ipcMain.handle("update:check", async () => {
   const manual = await manualUpdateCheck();
-  const canAuto = app.isPackaged && (process.platform !== "linux" || !!process.env.APPIMAGE);
-  if (!canAuto || manual.upToDate || manual.error) return manual;
-  try {
-    const r = await autoUpdater.checkForUpdates();
-    return r ? { ...manual, auto: true } : manual;
-  } catch {
-    return manual;
+  if (!app.isPackaged || manual.upToDate || manual.error) return manual;
+  const canAuto = process.platform !== "linux" || !!process.env.APPIMAGE;
+  if (canAuto) {
+    try {
+      const r = await autoUpdater.checkForUpdates();
+      if (r) {
+        const { response } = await updBox(
+          updT("Aggiornamento disponibile", "Update available"), manual.latest ?? "",
+          updT("Vuoi scaricare e installare l'aggiornamento ora?", "Download and install the update now?"),
+          updT("Aggiorna", "Update"));
+        if (response === 0) {
+          win?.webContents.send("update:event", { type: "downloading" });
+          autoUpdater.downloadUpdate().catch(() => {});
+        }
+        return { ...manual, auto: true };
+      }
+    } catch { /* fall back to manual */ }
   }
+  if (!manual.downloadUrl) return manual;
+  const { response } = await updBox(
+    updT("Aggiornamento disponibile", "Update available"), manual.latest ?? "",
+    updT("Scarica la nuova versione dalla pagina di rilascio.", "Download the new version from the release page."),
+    updT("Scarica", "Download"));
+  if (response === 0) shell.openExternal(manual.downloadUrl);
+  return manual;
 });
 
 ipcMain.handle("update:download", async () => {
