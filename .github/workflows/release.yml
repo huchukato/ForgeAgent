@@ -38,6 +38,7 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.yml
+            !release/builder-debug.yml
             release/*.blockmap
           if-no-files-found: error
 
@@ -66,3 +67,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: "dist/*"
+          body_path: release_notes.md
