@@ -3,6 +3,15 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.3]
+
+### Fixed
+- **Composer freeze on session replay/stream** — chat components (Message, ThinkBlock, ToolCard, PermissionCard) are now memoized and the message list is computed once per items change instead of per keystroke; long sessions no longer stall the input for minutes
+- **Horizontal scrollbar** in the chat area (overflow-x guard + break-word on bubbles and markdown)
+
+### Changed
+- `content-visibility: auto` on chat items — the browser skips layout/paint for off-screen messages, cutting render cost on huge conversations
+
 ## [0.2.2]
 
 ### Fixed

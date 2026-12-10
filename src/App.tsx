@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, BookOpen, Brain, ChevronDown, FileText, Film, FolderOpen, Globe, History, MessageSquare, MessageSquareQuote, Music, Paperclip, PanelLeft, PanelRight, Plug, Plus, Settings as SettingsIcon, ShieldCheck, Square, TriangleAlert, Wrench, X } from "lucide-react";
 import type { Attachment, ChatEvent, ChatOpenArg, Endpoint, Settings } from "./shared/types";
 import { Settings as SettingsPanel } from "./components/Settings";
@@ -169,6 +169,24 @@ export default function App() {
   }, []);
 
   useEffect(() => { bottom.current?.scrollIntoView(); }, [items]);
+
+  const itemEls = useMemo(() => {
+    const lastAssistant = items.reduce((acc, it, i) => it.kind === "assistant" ? i : acc, -1);
+    let userTurn = -1;
+    return items.map((it, i) => {
+      if (it.kind === "user") {
+        userTurn++;
+        return <Message key={i} role="user" text={it.text} atts={it.atts} onCopy={() => copyText(it.text)} onEdit={backend === "devin" ? undefined : () => startEdit(i, userTurn, it.text)} />;
+      }
+      if (it.kind === "assistant") return <Message key={i} role="assistant" text={it.text} citations={citations} onOpenArtifact={openArtifact} onCopy={() => copyText(it.text)} onRegenerate={backend !== "devin" && i === lastAssistant && !running ? regenerate : undefined} />;
+      if (it.type === "think") return <ThinkBlock key={i} text={it.text} done={i < items.length - 1 || !running} />;
+      if (it.type === "tool") return <ToolCard key={i} tool={it} />;
+      if (it.type === "permission") return <PermissionCard key={i} perm={it} decided={resolved[it.id]} onResolve={resolve} />;
+      if (it.type === "error") return <div key={i} className="my-3 rounded-xl border border-danger-500/40 bg-danger-500/10 p-3 text-sm text-danger-400">{it.message}</div>;
+      return null;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, backend, resolved, citations, running, web, reasoning, mode, cwd, chatMode]);
 
   const patchSettings = (ns: Settings) => { setSettings(ns); void window.forge.setSettings(ns); };
   const endpoints = settings.endpoints.filter((e: Endpoint) => e.enabled);
@@ -511,7 +529,7 @@ export default function App() {
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden">
           <div className="mx-auto w-full max-w-3xl px-6 py-6">
             {items.length === 0 && (
               <div className="mt-32 flex flex-col items-center gap-3 text-center text-muted">
@@ -522,22 +540,7 @@ export default function App() {
                 </div>
               </div>
             )}
-            {(() => {
-              const lastAssistant = items.reduce((acc, it, i) => it.kind === "assistant" ? i : acc, -1);
-              let userTurn = -1;
-              return items.map((it, i) => {
-                if (it.kind === "user") {
-                  userTurn++;
-                  return <Message key={i} role="user" text={it.text} atts={it.atts} onCopy={() => copyText(it.text)} onEdit={backend === "devin" ? undefined : () => startEdit(i, userTurn, it.text)} />;
-                }
-                if (it.kind === "assistant") return <Message key={i} role="assistant" text={it.text} citations={citations} onOpenArtifact={openArtifact} onCopy={() => copyText(it.text)} onRegenerate={backend !== "devin" && i === lastAssistant && !running ? regenerate : undefined} />;
-                if (it.type === "think") return <ThinkBlock key={i} text={it.text} done={i < items.length - 1 || !running} />;
-                if (it.type === "tool") return <ToolCard key={i} tool={it} />;
-                if (it.type === "permission") return <PermissionCard key={i} perm={it} decided={resolved[it.id]} onResolve={resolve} />;
-                if (it.type === "error") return <div key={i} className="my-3 rounded-xl border border-danger-500/40 bg-danger-500/10 p-3 text-sm text-danger-400">{it.message}</div>;
-                return null;
-              });
-            })()}
+            {itemEls}
             {running && (
               <div className="my-3 flex items-center gap-2 text-xs text-muted">
                 <span className="flex gap-1">

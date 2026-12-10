@@ -80,10 +80,11 @@ body {
 ::selection { background: rgb(232 163 61 / 0.35); }
 button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid rgb(232 163 61 / 0.55); outline-offset: 1px; border-radius: 6px; }
 * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.cv { content-visibility: auto; contain-intrinsic-size: auto 90px; }
 @keyframes fa-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 .fade-up { animation: fa-fade-up 0.28s ease-out both; }
 
-.md { font-size: 14px; line-height: 1.7; }
+.md { font-size: 14px; line-height: 1.7; overflow-wrap: break-word; }
 .md p { margin: 0.5em 0; }
 .md p:first-child { margin-top: 0; }
 .md p:last-child { margin-bottom: 0; }

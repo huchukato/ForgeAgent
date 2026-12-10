@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Brain, ChevronDown, Copy, FileCode2, FileText, Pencil, RotateCcw } from "lucide-react";
 import { useT, type makeT } from "../i18n";
 import type { Attachment, ChatEvent } from "../shared/types";
@@ -17,14 +17,14 @@ function artifactTitle(a: Artifact, i: number): string {
   return `Artifact ${i + 1}`;
 }
 
-export function Message({ role, text, atts, citations, onOpenArtifact, onCopy, onEdit, onRegenerate }: { role: "user" | "assistant"; text: string; atts?: Attachment[]; citations?: Citations; onOpenArtifact?: (a: Artifact) => void; onCopy?: () => void; onEdit?: () => void; onRegenerate?: () => void }) {
+export const Message = memo(function Message({ role, text, atts, citations, onOpenArtifact, onCopy, onEdit, onRegenerate }: { role: "user" | "assistant"; text: string; atts?: Attachment[]; citations?: Citations; onOpenArtifact?: (a: Artifact) => void; onCopy?: () => void; onEdit?: () => void; onRegenerate?: () => void }) {
   const t = useT();
   const isUser = role === "user";
   const artifacts = isUser || !onOpenArtifact ? [] : extractArtifacts(text);
   return (
-    <div className={`fade-up group/msg my-4 flex ${isUser ? "justify-end" : "justify-start"}`}>
+    <div className={`cv fade-up group/msg my-4 flex ${isUser ? "justify-end" : "justify-start"}`}>
       <div className="max-w-[85%]">
-        <div className={`text-sm leading-relaxed ${isUser ? "whitespace-pre-wrap rounded-2xl border border-bubble-line bg-bubble px-4 py-2.5" : "py-1"}`}>
+        <div className={`text-sm leading-relaxed ${isUser ? "whitespace-pre-wrap break-words rounded-2xl border border-bubble-line bg-bubble px-4 py-2.5" : "py-1"}`}>
           {isUser && atts && atts.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
               {atts.map((a, i) =>
@@ -56,16 +56,18 @@ export function Message({ role, text, atts, citations, onOpenArtifact, onCopy, o
       </div>
     </div>
   );
-}
+}, (a, b) =>
+  a.role === b.role && a.text === b.text && a.atts === b.atts && a.citations === b.citations &&
+  !!a.onEdit === !!b.onEdit && !!a.onRegenerate === !!b.onRegenerate && !!a.onOpenArtifact === !!b.onOpenArtifact);
 
-export function ThinkBlock({ text, done }: { text: string; done?: boolean }) {
+export const ThinkBlock = memo(function ThinkBlock({ text, done }: { text: string; done?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (done) setOpen(false); }, [done]);
   useEffect(() => { if (!done) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }); }, [text, done]);
   return (
-    <div className="my-2 max-w-[85%] overflow-hidden rounded-xl border border-line">
+    <div className="cv my-2 max-w-[85%] overflow-hidden rounded-xl border border-line">
       <button className="flex w-full items-center gap-2 px-3 py-2 text-xs text-muted transition hover:bg-line/40" onClick={() => setOpen(!open)}>
         <Brain size={13} className="text-amber-500" />
         <span className="font-medium">{t("Pensiero", "Thinking")}</span>
@@ -74,7 +76,7 @@ export function ThinkBlock({ text, done }: { text: string; done?: boolean }) {
       {open && <div ref={scrollRef} className="max-h-72 overflow-y-auto whitespace-pre-wrap border-t border-line px-3 py-2 text-xs leading-relaxed text-muted">{text}</div>}
     </div>
   );
-}
+}, (a, b) => a.text === b.text && a.done === b.done);
 
 const toolName = (n: string, t: ReturnType<typeof makeT>) => {
   if (n === "web__search") return t("Ricerca web", "Web search");
@@ -93,7 +95,7 @@ const fmtArgs = (a: unknown) => {
   return entries.map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`).join(", ").slice(0, 140);
 };
 
-export function ToolCard({ tool }: { tool: ToolEvent }) {
+export const ToolCard = memo(function ToolCard({ tool }: { tool: ToolEvent }) {
   const t = useT();
   const statusLabel: Record<string, string> = { completed: t("completato", "done"), failed: t("fallito", "failed"), running: t("in corso", "running") };
   const color = tool.status === "completed" ? "text-amber-500" : tool.status === "failed" ? "text-danger-500" : "text-muted";
@@ -101,7 +103,7 @@ export function ToolCard({ tool }: { tool: ToolEvent }) {
   const args = fmtArgs(tool.args);
   if (tool.name === "shell") {
     return (
-      <div className="my-1 max-w-[85%] overflow-hidden rounded-lg border border-line bg-surface font-mono text-[12px] text-ink">
+      <div className="cv my-1 max-w-[85%] overflow-hidden rounded-lg border border-line bg-surface font-mono text-[12px] text-ink">
         <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-[11px] text-muted">
           <span className={color}>{sym}</span>
           <span>{t("Terminale", "Shell")}</span>
@@ -118,7 +120,7 @@ export function ToolCard({ tool }: { tool: ToolEvent }) {
     );
   }
   return (
-    <details className="my-0.5 font-mono text-[12px]">
+    <details className="cv my-0.5 font-mono text-[12px]">
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded px-2 py-1 hover:bg-line/40">
         <span className={color}>{sym}</span>
         <span>{toolName(tool.name, t)}</span>
@@ -128,12 +130,12 @@ export function ToolCard({ tool }: { tool: ToolEvent }) {
       {tool.result && <pre className="ml-6 mt-1 max-h-64 overflow-auto whitespace-pre-wrap border-l border-line pl-3 text-muted">{tool.result}</pre>}
     </details>
   );
-}
+}, (a, b) => a.tool === b.tool);
 
-export function PermissionCard({ perm, decided, onResolve }: { perm: PermEvent; decided?: boolean; onResolve: (id: string, ok: boolean) => void }) {
+export const PermissionCard = memo(function PermissionCard({ perm, decided, onResolve }: { perm: PermEvent; decided?: boolean; onResolve: (id: string, ok: boolean) => void }) {
   const t = useT();
   return (
-    <div className="my-3 rounded-xl border border-danger-500/40 bg-danger-500/5 p-4 text-sm">
+    <div className="cv my-3 rounded-xl border border-danger-500/40 bg-danger-500/5 p-4 text-sm">
       <div className="mb-3">{t("Consentire il tool", "Allow tool")} <span className="font-mono text-danger-400">{toolName(perm.title, t)}</span>?</div>
       {decided === undefined ? (
         <div className="flex gap-2">
@@ -145,4 +147,4 @@ export function PermissionCard({ perm, decided, onResolve }: { perm: PermEvent; 
       )}
     </div>
   );
-}
+}, (a, b) => a.perm === b.perm && a.decided === b.decided);
