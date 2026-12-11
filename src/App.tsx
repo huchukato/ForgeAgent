@@ -522,7 +522,7 @@ export default function App() {
           <div className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs">
             <TriangleAlert size={12} className="shrink-0 text-amber-500" />
             {!devinStatus.installed ? (
-              <span>{t("Devin CLI non trovato — installa con", "Devin CLI not found — install with")} <code className="rounded bg-line/60 px-1 font-mono">brew install --cask devin-cli</code> {t("poi esegui", "then run")} <code className="rounded bg-line/60 px-1 font-mono">devin auth login</code></span>
+              <span>{t("Devin CLI non trovato — installa con", "Devin CLI not found — install with")} <code className="rounded bg-line/60 px-1 font-mono">curl -fsSL https://cli.devin.ai/install.sh | bash</code> {t("poi esegui", "then run")} <code className="rounded bg-line/60 px-1 font-mono">devin auth login</code></span>
             ) : (
               <span>{t("Devin CLI non autenticato — esegui", "Devin CLI not authenticated — run")} <code className="rounded bg-line/60 px-1 font-mono">devin auth login</code></span>
             )}

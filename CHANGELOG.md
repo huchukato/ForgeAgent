@@ -3,6 +3,15 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.4]
+
+### Added
+- **GPT OSS 120B preset** in Settings → Public Endpoint presets (OpenAI-compatible Runpod endpoint, 131k context, reasoning levels)
+
+### Fixed
+- **Browser opens on every launch** — the Devin backend unconditionally called ACP `authenticate()` on connect, which pops the login browser even when the CLI session is valid; `devin auth status` is now checked first and authenticate is skipped when already logged in
+- **Stale install hint** — banner/onboarding now point to the official `cli.devin.ai` install script instead of the removed brew cask
+
 ## [0.2.3]
 
 ### Fixed

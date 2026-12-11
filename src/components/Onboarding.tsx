@@ -89,7 +89,7 @@ export default function Onboarding({ settings, onDone }: Props) {
               {devin?.installed && devin.authed && <span className="flex items-center gap-1.5 text-emerald-400"><Check size={13} /> {t("Devin CLI installato e autenticato", "Devin CLI installed and authenticated")}</span>}
               {devin && !devin.installed && (
                 <span className="text-muted">{t("Non trovato — installa con", "Not found — install with")}{" "}
-                  <code className="rounded bg-line/60 px-1 font-mono text-[11px]">brew install --cask devin-cli</code></span>
+                  <code className="rounded bg-line/60 px-1 font-mono text-[11px]">curl -fsSL https://cli.devin.ai/install.sh | bash</code></span>
               )}
               {devin?.installed && !devin.authed && (
                 <span className="text-muted">{t("Installato ma non autenticato — esegui", "Installed but not authenticated — run")}{" "}

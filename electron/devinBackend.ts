@@ -1,4 +1,4 @@
-import { spawn, ChildProcess } from "child_process";
+import { spawn, execFile, ChildProcess } from "child_process";
 import os from "os";
 import { Readable, Writable } from "stream";
 import type { Attachment, ChatEvent } from "../src/shared/types.js";
@@ -41,6 +41,14 @@ export class DevinBackend {
   shellEnv: Record<string, string> | null = null;
   hasSession() { return !!this.sessionId; }
 
+  private cliAuthed(): Promise<boolean> {
+    return new Promise((res) => {
+      execFile("devin", ["auth", "status"], { env: (this.shellEnv ?? process.env) as NodeJS.ProcessEnv, timeout: 15000 }, (e, out) => {
+        res(!e && /logged in/i.test(out));
+      });
+    });
+  }
+
   private async connect(cwd: string) {
     if (this.conn) return;
     this.dispose();
@@ -48,7 +56,7 @@ export class DevinBackend {
     this.proc = spawn("devin", ["acp"], { cwd, stdio: ["pipe", "pipe", "inherit"], env: this.shellEnv ?? process.env });
     const spawnErr = new Promise<never>((_, rej) => this.proc!.once("error", (e: NodeJS.ErrnoException) =>
       rej(new Error(e.code === "ENOENT"
-        ? "Devin CLI non trovato sul PATH — installalo (brew install --cask devin-cli) e fai `devin auth login`, oppure usa un endpoint."
+        ? "Devin CLI non trovato sul PATH — installalo (curl -fsSL https://cli.devin.ai/install.sh | bash) e fai `devin auth login`, oppure usa un endpoint."
         : `devin: ${e.message}`))));
     const input = Writable.toWeb(this.proc.stdin!) as WritableStream<Uint8Array>;
     const output = Readable.toWeb(this.proc.stdout!) as ReadableStream<Uint8Array>;
@@ -95,8 +103,10 @@ export class DevinBackend {
       requestPermission: async (p: PermReq) => this.askPermission(p),
     }), acp.ndJsonStream(sdkIn, sdkOut));
     const init = await Promise.race([this.conn.initialize({ protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: {} }), spawnErr]);
+    // authenticate() opens the browser every time — skip it when the CLI
+    // already reports a logged-in session (devin auth status touches no browser).
     const methodId = init.authMethods?.[0]?.id;
-    if (methodId) await this.conn.authenticate({ methodId });
+    if (methodId && !(await this.cliAuthed())) await this.conn.authenticate({ methodId });
   }
 
   async ensure(cwd: string) {

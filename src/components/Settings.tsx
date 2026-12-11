@@ -9,6 +9,7 @@ const PRESETS = [
   { name: "Kimi (PE)", baseURL: "https://api.runpod.ai/v2/moonshot-kimi/openai/v1", model: "kimi-k2.6", models: ["kimi-k2.6", "kimi-k2.7-code", "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"], reasoningLevels: ["low", "high", "max"], vision: true, provider: "runpod" },
   { name: "GLM (PE)", baseURL: "https://api.runpod.ai/v2/b1dd8hy2hqo1nb/openai/v1", model: "glm-5.3", reasoningLevels: ["low", "medium", "high"], provider: "runpod" },
   { name: "Qwen3 32B (PE)", baseURL: "https://api.runpod.ai/v2/qwen3-32b-awq/openai/v1", model: "Qwen/Qwen3-32B-AWQ", reasoningLevels: ["low", "medium", "high"], provider: "runpod" },
+  { name: "GPT OSS 120B (PE)", baseURL: "https://api.runpod.ai/v2/gpt-oss-120b/openai/v1", model: "openai/gpt-oss-120b", reasoningLevels: ["low", "medium", "high"], provider: "runpod" },
 ];
 const caps = (model: string): Partial<Endpoint> => {
   const m = model.toLowerCase();
@@ -229,7 +230,7 @@ export function Settings({ settings, mcpAvailable, mcpSpecs, braveKeySet, addEnd
         {devinSt?.installed && devinSt.authed && <span className="flex items-center gap-1.5 text-emerald-400"><Check size={13} /> {t("Devin CLI installato e autenticato", "Devin CLI installed and authenticated")}</span>}
         {devinSt && !devinSt.installed && (
           <span className="text-muted">{t("Non trovato — installa con", "Not found — install with")}{" "}
-            <code className="rounded bg-line/60 px-1 font-mono text-[11px]">brew install --cask devin-cli</code></span>
+            <code className="rounded bg-line/60 px-1 font-mono text-[11px]">curl -fsSL https://cli.devin.ai/install.sh | bash</code></span>
         )}
         {devinSt?.installed && !devinSt.authed && (
           <span className="text-muted">{t("Installato ma non autenticato — esegui", "Installed but not authenticated — run")}{" "}
