@@ -11,7 +11,7 @@ type PermEvent = Extract<ChatEvent, { type: "permission" }>;
 function artifactTitle(a: Artifact, i: number): string {
   const title = a.code.match(/<title>\s*([^<]+?)\s*<\/title>/i)?.[1]?.trim();
   if (title) return title;
-  const comment = a.code.match(/\/\/\s*([^\n]+)|\/\*\s*([\s\S]*?)\s*\*\//);
+  const comment = a.code.match(/(?:\/\/|#(?!!))\s*([^\n]+)|\/\*\s*([\s\S]*?)\s*\*\//);
   const c = (comment?.[1] ?? comment?.[2])?.trim();
   if (c) return c;
   return `Artifact ${i + 1}`;

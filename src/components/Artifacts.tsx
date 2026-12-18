@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { X } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
+import { PrismAsyncLight as SyntaxHighlighter } from "react-syntax-highlighter";
+import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { Markdown } from "./Markdown";
 
 export type Artifact = { lang: string; code: string };
@@ -10,12 +12,16 @@ export function extractArtifacts(text: string): Artifact[] {
   const out: Artifact[] = [];
   const re = /```(\w+)\n([\s\S]*?)```/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) if (ARTIFACT_LANGS.test(m[1])) out.push({ lang: m[1], code: m[2] });
+  while ((m = re.exec(text))) out.push({ lang: m[1], code: m[2] });
   return out;
 }
 
 export function Artifacts({ artifact, onClose }: { artifact: Artifact; onClose: () => void }) {
+  const renderable = ARTIFACT_LANGS.test(artifact.lang);
   const [tab, setTab] = useState<"preview" | "code">("preview");
+  const [copied, setCopied] = useState(false);
+  const dark = document.documentElement.classList.contains("dark");
+  const view = tab === "preview" && renderable ? "preview" : "code";
   const srcDoc = artifact.lang === "html" ? artifact.code
     : artifact.lang === "svg" ? `<!doctype html><html><body style="margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh">${artifact.code}</body></html>`
     : artifact.lang === "mermaid" ? wrapMermaid(artifact.code)
@@ -24,18 +30,31 @@ export function Artifacts({ artifact, onClose }: { artifact: Artifact; onClose: 
   return (
     <aside className="flex w-[46%] shrink-0 flex-col border-l border-line bg-panel">
       <div className="flex items-center justify-between border-b border-line px-3 py-2">
-        <div className="flex gap-1 rounded-lg bg-surface p-0.5 text-xs">
-          {(["preview", "code"] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`rounded-md px-3 py-1 capitalize ${tab === t ? "bg-bg font-medium text-ink shadow-sm" : "text-muted"}`}>{t}</button>
-          ))}
+        {renderable ? (
+          <div className="flex gap-1 rounded-lg bg-surface p-0.5 text-xs">
+            {(["preview", "code"] as const).map((t) => (
+              <button key={t} onClick={() => setTab(t)} className={`rounded-md px-3 py-1 capitalize ${view === t ? "bg-bg font-medium text-ink shadow-sm" : "text-muted"}`}>{t}</button>
+            ))}
+          </div>
+        ) : (
+          <span className="rounded-md bg-surface px-2.5 py-1 font-mono text-[11px] text-muted">{artifact.lang}</span>
+        )}
+        <div className="flex items-center gap-1">
+          <button
+            className="rounded-lg p-1.5 text-muted hover:bg-line/60 hover:text-ink"
+            title="Copy"
+            onClick={() => { navigator.clipboard.writeText(artifact.code); setCopied(true); setTimeout(() => setCopied(false), 1200); }}
+          >{copied ? <Check size={15} /> : <Copy size={15} />}</button>
+          <button className="rounded-lg p-1.5 text-muted hover:bg-line/60 hover:text-ink" onClick={onClose}><X size={16} /></button>
         </div>
-        <button className="rounded-lg p-1.5 text-muted hover:bg-line/60 hover:text-ink" onClick={onClose}><X size={16} /></button>
       </div>
-      {tab === "preview"
+      {view === "preview"
         ? isDoc
           ? <div className="md flex-1 overflow-auto bg-bg p-6"><Markdown text={artifact.code} /></div>
           : <iframe title="artifact" sandbox="allow-scripts" srcDoc={srcDoc} className="flex-1 bg-white" />
-        : <pre className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-muted">{artifact.code}</pre>}
+        : <div className="flex-1 overflow-auto">
+            <SyntaxHighlighter language={artifact.lang} style={dark ? oneDark : oneLight} customStyle={{ margin: 0, padding: "1rem", fontSize: 12, background: "transparent", minHeight: "100%" }}>{artifact.code}</SyntaxHighlighter>
+          </div>}
     </aside>
   );
 }

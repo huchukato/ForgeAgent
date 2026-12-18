@@ -3,6 +3,14 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.6]
+
+### Added
+- **Artifacts for every code block** — the side panel no longer only renders HTML/React/SVG/Mermaid/Markdown: any fenced block (`python`, `bash`, `json`, `diff`…) gets a "Click to open" card and opens syntax-highlighted (Prism, theme-aware) in the right panel, with a copy button. Renderable languages keep the Preview/Code tabs; other languages show the language label. Card titles also recognize `#` comments.
+
+### Changed
+- Release workflow: `macos-15` runner → `macos-latest` (same as ForgeHub).
+
 ## [0.2.5]
 
 ### Fixed
