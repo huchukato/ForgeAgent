@@ -170,24 +170,6 @@ export default function App() {
 
   useEffect(() => { bottom.current?.scrollIntoView(); }, [items]);
 
-  const itemEls = useMemo(() => {
-    const lastAssistant = items.reduce((acc, it, i) => it.kind === "assistant" ? i : acc, -1);
-    let userTurn = -1;
-    return items.map((it, i) => {
-      if (it.kind === "user") {
-        userTurn++;
-        return <Message key={i} role="user" text={it.text} atts={it.atts} onCopy={() => copyText(it.text)} onEdit={backend === "devin" ? undefined : () => startEdit(i, userTurn, it.text)} />;
-      }
-      if (it.kind === "assistant") return <Message key={i} role="assistant" text={it.text} citations={citations} onOpenArtifact={openArtifact} onCopy={() => copyText(it.text)} onRegenerate={backend !== "devin" && i === lastAssistant && !running ? regenerate : undefined} />;
-      if (it.type === "think") return <ThinkBlock key={i} text={it.text} done={i < items.length - 1 || !running} />;
-      if (it.type === "tool") return <ToolCard key={i} tool={it} />;
-      if (it.type === "permission") return <PermissionCard key={i} perm={it} decided={resolved[it.id]} onResolve={resolve} />;
-      if (it.type === "error") return <div key={i} className="my-3 rounded-xl border border-danger-500/40 bg-danger-500/10 p-3 text-sm text-danger-400">{it.message}</div>;
-      return null;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, backend, resolved, citations, running, web, reasoning, mode, cwd, chatMode]);
-
   const patchSettings = (ns: Settings) => { setSettings(ns); void window.forge.setSettings(ns); };
   const endpoints = settings.endpoints.filter((e: Endpoint) => e.enabled);
   useEffect(() => {
@@ -339,6 +321,24 @@ export default function App() {
   };
 
   const openArtifact = (a: Artifact) => setArtifact(a);
+
+  const itemEls = useMemo(() => {
+    const lastAssistant = items.reduce((acc, it, i) => it.kind === "assistant" ? i : acc, -1);
+    let userTurn = -1;
+    return items.map((it, i) => {
+      if (it.kind === "user") {
+        userTurn++;
+        return <Message key={i} role="user" text={it.text} atts={it.atts} onCopy={() => copyText(it.text)} onEdit={backend === "devin" ? undefined : () => startEdit(i, userTurn, it.text)} />;
+      }
+      if (it.kind === "assistant") return <Message key={i} role="assistant" text={it.text} citations={citations} onOpenArtifact={openArtifact} onCopy={() => copyText(it.text)} onRegenerate={backend !== "devin" && i === lastAssistant && !running ? regenerate : undefined} />;
+      if (it.type === "think") return <ThinkBlock key={i} text={it.text} done={i < items.length - 1 || !running} />;
+      if (it.type === "tool") return <ToolCard key={i} tool={it} />;
+      if (it.type === "permission") return <PermissionCard key={i} perm={it} decided={resolved[it.id]} onResolve={resolve} />;
+      if (it.type === "error") return <div key={i} className="my-3 rounded-xl border border-danger-500/40 bg-danger-500/10 p-3 text-sm text-danger-400">{it.message}</div>;
+      return null;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, backend, resolved, citations, running, web, reasoning, mode, cwd, chatMode]);
 
   const iconBtn = "rounded-lg p-1.5 text-muted transition hover:bg-line/60 hover:text-ink";
 

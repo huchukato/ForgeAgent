@@ -3,6 +3,11 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.5]
+
+### Fixed
+- **Blank window on the first reply** — the `itemEls` `useMemo` (0.2.3) ran before the `const` declarations it reads (`openArtifact`, `resolve`, `regenerate`…); the first assistant or permission message threw `Cannot access before initialization` and unmounted the whole UI. The memo now sits after the declarations.
+
 ## [0.2.4]
 
 ### Added
