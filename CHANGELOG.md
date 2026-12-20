@@ -3,6 +3,11 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.7]
+
+### Fixed
+- **Tool-call rows no longer duplicate** — `tool_call_update` events update the existing row in place (matched by `toolCallId`) instead of appending a second row. A call now renders as a single line that flips running → completed, instead of a stale "in corso" row followed by a separate "completato".
+
 ## [0.2.6]
 
 ### Added

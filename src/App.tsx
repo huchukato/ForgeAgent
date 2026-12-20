@@ -149,7 +149,18 @@ export default function App() {
           while ((m = re.exec(e.result))) found[Number(m[1])] = { title: m[2].trim(), url: m[3] };
           if (Object.keys(found).length) setCitations((p) => ({ ...p, ...found }));
         }
-        setItems((p) => [...p, { kind: "event", ...e }]);
+        setItems((p) => {
+          if (e.type === "tool" && e.id) {
+            const idx = p.findIndex((it) => it.kind === "event" && it.type === "tool" && it.id === e.id);
+            const prev = idx >= 0 ? p[idx] : null;
+            if (prev?.kind === "event" && prev.type === "tool") {
+              const next = p.slice();
+              next[idx] = { ...prev, ...e, name: e.name || prev.name };
+              return next;
+            }
+          }
+          return [...p, { kind: "event", ...e }];
+        });
       }
     };
     return window.forge.onEvent((e) => {
