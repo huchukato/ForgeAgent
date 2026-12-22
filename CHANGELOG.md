@@ -3,6 +3,11 @@
 All notable changes to ForgeAgent are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.8]
+
+### Changed
+- **Toolchain refresh** — Vite 8 (Rolldown) + @vitejs/plugin-react 6, Electron 44.13.3, MCP SDK 1.32.3, lucide-react 1.95, @babel/standalone 7.29.21; clears the open Vite 5 advisories.
+
 ## [0.2.7]
 
 ### Fixed
